@@ -1072,6 +1072,8 @@ export class PfPage extends BasePage {
     const krona = /\d\s*kr\b/.test(label);
     // Local symbols written after the number: CZ "37 790,00 Kč", PL "zł", HU "Ft", RO "lei", BG "лв", RS "din", UA "₴", KZ "₸", TR "₺".
     // Must touch the number and end the word, so "Ftp" or a word starting "lei…" is not a price.
+    // Symbols written before the number: PE "S/ 5,299.00", BO "Bs. 1.299", CR "₡", PY "₲". Case-sensitive, touching the number.
+    const prefixSymbol = /(?:\bS\/|\bBs\.?|₡|₲)[\s ]?\d/.test(label);
     // Case-sensitive: "Ft" is forint, "3 ft" is feet.
     const localSymbol = /\d[\s  ]*(?:Kč|zł|Ft|lei|лв\.?|din\.?|₴|₸|₺)(?!\p{L})/u.test(label);
     // Arabic-script symbols on ar sites: AED د.إ, SAR ر.س, QAR ر.ق, KWD د.ك, BHD د.ب, OMR ر.ع, EGP ج.م, JOD د.ا, MAD د.م
@@ -1080,6 +1082,7 @@ export class PfPage extends BasePage {
       wholeEuros ||
       krona ||
       localSymbol ||
+      prefixSymbol ||
       (/\d/.test(label) && (isoCode.test(label) || arabicSymbol.test(label) || /\b(?:vnd|usd|eur|krw)\b|\brp\s*\d|\br\s*\d|\$|€|£|₩|¥|₫|﷼|⃁|₪|円|₱|฿|₹/i.test(label)))
     );
   }
@@ -1099,8 +1102,8 @@ export class PfPage extends BasePage {
     const priceLine = this.pickPriceLine(priceText.split(/\r?\n/).map((line) => line.trim()))
       // "1609,-" → "1609"
       ?.replace(/,-$/, '') ?? priceText;
-    // Symbols with a dot ("лв.", "د.إ") leave a stray separator at the end: "1299,00." → "1299,00"
-    const compact = priceLine.replace(/[^\d.,]/g, '').replace(/[.,]+$/, '');
+    // Symbols with a dot ("лв.", "د.إ", "Bs.") leave a stray separator at either end: "1299,00." / ".12.999,00"
+    const compact = priceLine.replace(/[^\d.,]/g, '').replace(/^[.,]+|[.,]+$/g, '');
     if (/^\d{1,3}(\.\d{3})+$/.test(compact)) {
       return Number(compact.replace(/\./g, ''));
     }
