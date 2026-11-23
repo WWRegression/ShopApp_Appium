@@ -18,8 +18,7 @@ export class SearchLocator {
   private get searchInputSelector() {
     // Under header only: EditText (IN) or View whose desc contains search/搜索 (not the Search icon Button).
     return (
-      `${HEADER_REGION_XPATH}//android.widget.EditText` +
-      ` | ${HEADER_REGION_XPATH}//android.view.View[` +
+      `${HEADER_REGION_XPATH}//android.view.View[` +
       `contains(translate(@content-desc,'ABCDEFGHIJKLMNOPQRSTUVWXYZ','abcdefghijklmnopqrstuvwxyz'),'search')` +
       ` or contains(@content-desc,'搜索')]`
     );
