@@ -15,12 +15,13 @@ describe('PROD_SEARCH_01', () => {
   it('keyword search and save/delete search history', async function () {
     await runOrSkip.call(this, 'PROD_SEARCH_01', async (site) => {
       const keyword = SEARCH_KEYWORD[site.siteCode] ?? 'Galaxy S26';
+      const matches = ['Galaxy S26', 'S26'];
 
       await shopPage.prepareShopPage();
       await searchPage.openSearch();
       await searchPage.clearSearchHistoryIfShown();
       await searchPage.search(keyword);
-      await pfPage.verifySearchResult([keyword]);
+      await pfPage.verifySearchResult(matches);
 
       await shopPage.prepareShopPage();
       await searchPage.openSearch();

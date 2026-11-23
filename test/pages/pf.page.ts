@@ -668,14 +668,17 @@ export class PfPage extends BasePage {
     const products: PfProduct[] = [];
     /** Last child labels of a card seen without a title; printed only if the title never shows. */
     const untitledLabels = new Map<PfProduct, string[]>();
-    let previousSight = '';
+    // undefined, not '': a first screen with no card must not count as "unchanged"
+    let previousSight: string | undefined;
     let unchanged = 0;
     const maxScrolls = 40;
     console.log(`${tag} start: read screen → parse cards → merge by SKU → scroll down, until the screen stops changing (max ${maxScrolls})`);
     for (let scroll = 1; scroll <= maxScrolls; scroll += 1) {
       // 1) One snapshot of the whole screen
-      const cards = this.parsePfCards(await driver.getPageSource());
+      const rejected: string[] = [];
+      const cards = this.parsePfCards(await driver.getPageSource(), rejected);
       console.log(`${tag} ── scroll ${scroll}: ${cards.length} card(s) on screen`);
+      rejected.forEach((line) => console.log(`${tag}    not a card: ${line}`));
 
       // 2) Merge each card into the list
       let added = 0;
@@ -728,7 +731,8 @@ export class PfPage extends BasePage {
       console.log(`${tag}    → new=${added} total=${products.length}`);
 
       // 3) End check: the same cards at the same positions mean the list did not move
-      const sight = cards.map((card) => `${card.sku || card.name}@${card.top}`).join('|');
+      // Rejected card-like nodes count too: a list of only unreadable cards still shows whether it moved.
+      const sight = [...cards.map((card) => `${card.sku || card.name}@${card.top}`), ...rejected].join('|');
       if (sight === previousSight) {
         unchanged += 1;
         console.log(`${tag}    screen unchanged after scroll (${unchanged}/2)`);
@@ -788,25 +792,31 @@ export class PfPage extends BasePage {
    * - List (1 per row, IN): desc is the title. One ImageView wraps the wishlist View (no Button),
    *   rating "4.7(895)", price "₹32999.00\nSave …" and color chips.
    */
-  private parsePfCards(source: string): PfCardSight[] {
+  private parsePfCards(source: string, rejected: string[] = []): PfCardSight[] {
     const cards: PfCardSight[] = [];
     const visit = (node: PfSourceNode): void => {
-      const isCard =
+      // Looks like a card: a View with a label holding an image
+      const candidate =
         node.desc !== '' &&
         node.cls.endsWith('View') &&
         !node.cls.endsWith('ImageView') &&
-        this.hasDescendant(node, (child) => child.cls.endsWith('ImageView')) &&
-        // Service cards (AE) have no wishlist, and their Buy may still be below the screen; a price desc marks them.
-        (this.isPriceLabel(node.desc) || this.hasDescendant(node, (child) => child.cls.endsWith('Button') || this.isWishlistLabel(child.desc)));
-      if (!isCard) {
-        node.children.forEach(visit);
-        return;
-      }
-      const card = this.parsePfCardNode(node);
+        this.hasDescendant(node, (child) => child.cls.endsWith('ImageView'));
+      // Some cards have no wishlist and no Buy in view: AE services (price on the card desc),
+      // AU list cards that cannot be wishlisted (price on a child, no SKU anywhere; merged by title).
+      const anchored = this.isPriceLabel(node.desc) || this.hasDescendant(node, (child) =>
+        child.cls.endsWith('Button') || this.isWishlistLabel(child.desc) || this.isPriceLabel(child.desc));
+      const card = candidate && anchored ? this.parsePfCardNode(node) : undefined;
       if (card) {
         cards.push(card);
-      } else {
-        node.children.forEach(visit);
+        return;
+      }
+      const before = cards.length;
+      node.children.forEach(visit);
+      // A card-like node that yielded no card, itself or inside: say why, so a card that never shows up can be traced.
+      if (candidate && cards.length === before) {
+        const reason = anchored ? 'no SKU and no price' : 'no wishlist, button or price';
+        const labels = this.descendants(node).filter((child) => child.desc).map((child) => `${child.cls.split('.').pop()}:${child.desc.replace(/\n/g, ' / ')}`);
+        rejected.push(`y=${node.top} "${node.desc.replace(/\n/g, ' / ')}" ${reason} children=${JSON.stringify(labels.slice(0, 6))}`);
       }
     };
     visit(this.parseSourceTree(source));
@@ -821,7 +831,10 @@ export class PfPage extends BasePage {
     // Services carry a non-SM code on their own desc line, e.g. "P-GT-LCXOS2EW" (AE repair / battery replacement).
     const ownSku = this.cardSku(card.desc) || (ownLines.find((line) => /^(?=.*\d)(?=.*[A-Z])[A-Z0-9]+(?:-[A-Z0-9]+)+$/.test(line)) ?? '');
     const sku = ownSku || this.cardSku(wishlist?.desc ?? '');
-    const priceText = this.pickPriceLine(ownLines) ?? nodes.find((node) => this.isPriceLabel(node.desc))?.desc ?? '';
+    // BE writes the price as a bare number: "Black friday deal\n1409\nétait de 1549\nSM-…".
+    // Trusted only on a desc that also carries the SKU, so a number elsewhere is never read as a price.
+    const barePrice = ownSku ? ownLines.find((line) => /^\d{1,3}(?:[.\s  ]?\d{3})*(?:[.,]\d{1,2})?$/.test(line)) : undefined;
+    const priceText = this.pickPriceLine(ownLines) ?? barePrice ?? nodes.find((node) => this.isPriceLabel(node.desc))?.desc ?? '';
     if (!sku && !priceText) {
       return undefined;
     }
@@ -891,7 +904,8 @@ export class PfPage extends BasePage {
       const attr = (name: string): string => this.decodeXml(attrs.match(new RegExp(`\\s${name}="([^"]*)"`))?.[1] ?? '');
       const node: PfSourceNode = {
         cls,
-        desc: attr('content-desc').trim(),
+        // RTL sites wrap text in invisible direction marks: "Galaxy S26+‎", "‎512 GB‎"
+        desc: attr('content-desc').replace(/[‎‏‪-‮⁦-⁩]/g, '').trim(),
         top: Number(attr('bounds').match(/^\[\d+,(\d+)\]/)?.[1] ?? 0),
         children: [],
       };
@@ -1056,10 +1070,17 @@ export class PfPage extends BasePage {
     const isoCode = /\b(?:AED|SAR|QAR|KWD|BHD|OMR|EGP|JOD|MAD|TND|DZD|TRY|PLN|CZK|HUF|RON|BGN|SEK|NOK|DKK|CHF|GBP|UAH|KZT|MYR|SGD|HKD|TWD|CNY|JPY|INR|IDR|PHP|THB|AUD|NZD|CAD|MXN|BRL|ARS|CLP|COP|PEN|ZAR|ILS)\b/;
     // SE writes "15 990 kr"
     const krona = /\d\s*kr\b/.test(label);
+    // Local symbols written after the number: CZ "37 790,00 Kč", PL "zł", HU "Ft", RO "lei", BG "лв", RS "din", UA "₴", KZ "₸", TR "₺".
+    // Must touch the number and end the word, so "Ftp" or a word starting "lei…" is not a price.
+    // Case-sensitive: "Ft" is forint, "3 ft" is feet.
+    const localSymbol = /\d[\s  ]*(?:Kč|zł|Ft|lei|лв\.?|din\.?|₴|₸|₺)(?!\p{L})/u.test(label);
+    // Arabic-script symbols on ar sites: AED د.إ, SAR ر.س, QAR ر.ق, KWD د.ك, BHD د.ب, OMR ر.ع, EGP ج.م, JOD د.ا, MAD د.م
+    const arabicSymbol = /د\.إ|ر\.س|ر\.ق|د\.ك|د\.ب|ر\.ع|ج\.م|د\.ا|د\.م/;
     return (
       wholeEuros ||
       krona ||
-      (/\d/.test(label) && (isoCode.test(label) || /\b(?:vnd|usd|eur|krw)\b|\brp\s*\d|\br\s*\d|\$|€|£|₩|¥|₫|﷼|⃁|₪|円|₱|฿|₹/i.test(label)))
+      localSymbol ||
+      (/\d/.test(label) && (isoCode.test(label) || arabicSymbol.test(label) || /\b(?:vnd|usd|eur|krw)\b|\brp\s*\d|\br\s*\d|\$|€|£|₩|¥|₫|﷼|⃁|₪|円|₱|฿|₹/i.test(label)))
     );
   }
 
@@ -1078,7 +1099,8 @@ export class PfPage extends BasePage {
     const priceLine = this.pickPriceLine(priceText.split(/\r?\n/).map((line) => line.trim()))
       // "1609,-" → "1609"
       ?.replace(/,-$/, '') ?? priceText;
-    const compact = priceLine.replace(/[^\d.,]/g, '');
+    // Symbols with a dot ("лв.", "د.إ") leave a stray separator at the end: "1299,00." → "1299,00"
+    const compact = priceLine.replace(/[^\d.,]/g, '').replace(/[.,]+$/, '');
     if (/^\d{1,3}(\.\d{3})+$/.test(compact)) {
       return Number(compact.replace(/\./g, ''));
     }
