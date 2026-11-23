@@ -834,7 +834,10 @@ export class PfPage extends BasePage {
     // BE writes the price as a bare number: "Black friday deal\n1409\nétait de 1549\nSM-…".
     // Trusted only on a desc that also carries the SKU, so a number elsewhere is never read as a price.
     const barePrice = ownSku ? ownLines.find((line) => /^\d{1,3}(?:[.\s  ]?\d{3})*(?:[.,]\d{1,2})?$/.test(line)) : undefined;
-    const priceText = this.pickPriceLine(ownLines) ?? barePrice ?? nodes.find((node) => this.isPriceLabel(node.desc))?.desc ?? '';
+    // A child price node may be a badge ("SAVE $ 350.00") placed before the real price ("$ 1249.99\n$ 1599.99"), so prefer one with a bare price line
+    const childPrices = nodes.map((node) => node.desc).filter((desc) => this.isPriceLabel(desc));
+    const childPrice = childPrices.find((desc) => desc.split(/\r?\n/).some((line) => this.isPriceLabel(line) && !/\p{L}{4,}/u.test(line))) ?? childPrices[0];
+    const priceText = this.pickPriceLine(ownLines) ?? barePrice ?? childPrice ?? '';
     if (!sku && !priceText) {
       return undefined;
     }
@@ -1072,8 +1075,8 @@ export class PfPage extends BasePage {
     const krona = /\d\s*kr\b/.test(label);
     // Local symbols written after the number: CZ "37 790,00 Kč", PL "zł", HU "Ft", RO "lei", BG "лв", RS "din", UA "₴", KZ "₸", TR "₺".
     // Must touch the number and end the word, so "Ftp" or a word starting "lei…" is not a price.
-    // Symbols written before the number: PE "S/ 5,299.00", BO "Bs. 1.299", CR "₡", PY "₲". Case-sensitive, touching the number.
-    const prefixSymbol = /(?:\bS\/|\bBs\.?|₡|₲)[\s ]?\d/.test(label);
+    // Symbols written before the number: PE "S/ 5,299.00", BO "Bs. 1.299", CR "₡", PY "₲", MY "RM7,699.00". Case-sensitive, touching the number.
+    const prefixSymbol = /(?:\bS\/|\bBs\.?|\bRM|₡|₲)[\s ]?\d/.test(label);
     // Case-sensitive: "Ft" is forint, "3 ft" is feet.
     const localSymbol = /\d[\s  ]*(?:Kč|zł|Ft|lei|лв\.?|din\.?|₴|₸|₺)(?!\p{L})/u.test(label);
     // Arabic-script symbols on ar sites: AED د.إ, SAR ر.س, QAR ر.ق, KWD د.ك, BHD د.ب, OMR ر.ع, EGP ج.م, JOD د.ا, MAD د.م
