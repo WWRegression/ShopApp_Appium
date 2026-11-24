@@ -7,7 +7,7 @@ import { getSiteData as getSite } from '../../config/site';
 import { scrollAndJsClick, getElementLabel, getInputValue, isDisplayedOrFalse, jsClick, clickElement, waitForDisplayedOrFalse, clickIfDisplayed } from '../helpers/element.helper';
 import { scrollElementToCenter } from '../helpers/gesture.helper';
 import { markFailed, markFailedAndStop, markStepSkipped } from '../helpers/report.helper';
-import { normalizeProductName, productNameMatches, removeNonWordChars, parsePriceValues, isSamePrice } from '../helpers/data.helper';
+import { normalizeProductName, productNameMatches, removeNonWordChars, parsePrice, isSamePrice } from '../helpers/data.helper';
 import type { LoadedSite } from '../../config/site';
 import { currentSiteCode } from '../helpers/tc-filter.helper';
 
@@ -132,7 +132,7 @@ export class CheckoutPage extends BasePage {
       text = ((await price.getText().catch(() => '')) ?? '').trim();
       if (text) break;
     }
-    const checkoutPrice = parsePriceValues(text)[0] ?? NaN;
+    const checkoutPrice = parsePrice(text);
     const pass = isSamePrice(checkoutPrice, cartPrice);
     console.log(`[verifyItemPrice] expected=${cartPrice} (cart) actual=${checkoutPrice} (checkout "${text}") result=${pass ? 'PASS' : 'FAIL'}`);
     markFailedAndStop(
@@ -394,7 +394,10 @@ export class CheckoutPage extends BasePage {
         break;
       }
       console.log(`[fillSelectField] no options yet, reopen (attempt ${attempt + 1})`);
-      await driver.keys('Escape').catch(() => undefined);
+      // Escape with no list open closes the address dialog (TR)
+      if (await $('.mat-mdc-select-panel').isExisting().catch(() => false)) {
+        await driver.keys('Escape').catch(() => undefined);
+      }
     }
     const match = value ? $(`//mat-option[contains(., "${value}")]`) : undefined;
     const matched = Boolean(match && (await match.isExisting().catch(() => false)));
@@ -871,7 +874,15 @@ export class CheckoutPage extends BasePage {
       return;
     }
     const sameAsShipping = this.locator.billingSameAsShippingCheckbox;
-    if (await sameAsShipping.isSelected().catch(() => false)) {
+    // Tapped while the billing address is hidden: checked hides it on most sites, unchecked on PE ("Deseo factura")
+    const billingShown = await driver
+      .execute(() =>
+        Array.from(document.querySelectorAll('app-billing-address-v2 input[name="addressOptionBilling"], app-billing-address-v2 input[name="line1"]')).some(
+          (el) => el.getClientRects().length > 0
+        )
+      )
+      .catch(() => false);
+    if (!billingShown && (await sameAsShipping.isExisting().catch(() => false))) {
       // A real tap: a DOM click is ignored on CL
       await scrollElementToCenter(sameAsShipping).catch(() => undefined);
       await sameAsShipping.click().catch(() => undefined);

@@ -23,13 +23,12 @@ describe('PROD_MYPAGE_06', () => {
 
       // Add: a card shows for each added address
       await profilePage.addAddress('shipping', phone);
-      await profilePage.verifyAddressCard('shipping', phone);
+      await profilePage.verifyAddressCard('shipping');
       await profilePage.addAddress('billing', phone);
-      await profilePage.verifyAddressCard('billing', phone);
+      await profilePage.verifyAddressCard('billing');
 
-      // Edit: only the shipping phone
+      // Edit: only the shipping phone, checked on Checkout
       await profilePage.editAddressPhone('shipping', editedPhone);
-      await profilePage.verifyAddressCard('shipping', editedPhone);
 
       // Checkout: the added address on delivery / billing, then the edited phone (its contact step can hide the addresses)
       await cartPage.clearCart();

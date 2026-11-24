@@ -62,7 +62,7 @@ const SUBMIT_ORDER_BUTTON_LOADER_SELECTOR = 'button[appsubmitorderbuttonloader],
 
 export class CheckoutLocator {
   get activeStep() {
-    return $('mat-expansion-panel[data-activestepname]:has(> mat-expansion-panel-header[aria-expanded="true"])');
+    return $('mat-expansion-panel[data-activestepname].mat-expanded');
   }
 
   get checkoutLayout() {
@@ -280,11 +280,11 @@ export class CheckoutLocator {
   get contactPhoneInputs() {
     return $$(
       [
-        ':is(app-customer-info-v2, app-customer-address-v2) input[name="phone"]',
-        ':is(app-customer-info-v2, app-customer-address-v2) input[name="telephone"]',
-        ':is(app-customer-info-v2, app-customer-address-v2) input[name="purchasernumber"]',
-        ':is(app-customer-info-v2, app-customer-address-v2) input[name="phonenumber2"]',
-        ':is(app-customer-info-v2, app-customer-address-v2) input[name="telephoneinput"]',
+        ':is(app-customer-info-v2, app-customer-address-v2) input[name="phone" i]',
+        ':is(app-customer-info-v2, app-customer-address-v2) input[name="telephone" i]',
+        ':is(app-customer-info-v2, app-customer-address-v2, app-dynamic-form) input[name="purchasernumber" i]',
+        ':is(app-customer-info-v2, app-customer-address-v2) input[name="phonenumber2" i]',
+        ':is(app-customer-info-v2, app-customer-address-v2) input[name="telephoneinput" i]',
       ].join(', ')
     );
   }

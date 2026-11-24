@@ -21,7 +21,7 @@ describe('PROD_BUY_05', () => {
 
       await searchPage.searchByKeyword(sku);
       await pfPage.selectPfCard({ mode: 'first' });
-
+ 
       await pdPage.preparePdPage();
       await pdPage.verifySku(sku);
       if(['AE', 'AE_AR', 'VN'].includes(site.siteCode)) {

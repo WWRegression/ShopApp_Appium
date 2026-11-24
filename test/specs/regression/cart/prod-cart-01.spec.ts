@@ -5,7 +5,7 @@ import { addToCart } from '../../../helpers/api.helper';
 describe('PROD_CART_01', () => {
   const cartPage = new CartPage();
 
-  it('quantity +/-, product removal, cart icon count', async function () {
+  it('Quantity +/-, product removal, cart icon count', async function () {
     await runOrSkip.call(this, 'PROD_CART_01', async (site) => {
       await cartPage.clearCart();
       await addToCart(site.product.imSku);
@@ -18,7 +18,8 @@ describe('PROD_CART_01', () => {
 
       // Step2: Reduce quantity and verify cart icon quantity
       await cartPage.decreaseQuantity(site.product.imSku);
-      
+      await cartPage.verifyCartIconMatchesCart();
+
       // Step3: Clear cart and verify cart icon quantity
       await cartPage.clearCart();
       await cartPage.verifyCartIconMatchesCart();

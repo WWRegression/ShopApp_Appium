@@ -241,24 +241,7 @@ export class PfLocator {
   }
 
   get ratingSortOption() {
-    return $(`//android.view.View[@scrollable='true'][last()]//android.view.View[contains(@content-desc, 'Highest Rated')]`);
-  }
-
-  /** Price line inside a PF card. */
-  cardPrice(card: WebdriverIO.Element) {
-    return card.$(this.cardPriceSelector);
-  }
-
-  /** Immediate matches. `$().getAttribute` waits `waitforTimeout` when the node is absent. */
-  cardPrices(card: WebdriverIO.Element) {
-    return card.$$(this.cardPriceSelector);
-  }
-
-  private get cardPriceSelector() {
-    const money = [
-      '$', '€', '£', '¥', '₫', '⃁', 'NT$', 'HK$', 'AED', 'د.إ', 'ر.س', '﷼', 'Kč', 'Ft', 'lei', 'S/', 'zł', 'kr', 'Rp', 'RM', 'TL', '₹', '₪', '円', '₱', '฿',
-    ].map((mark) => `contains(@content-desc, '${mark}')`).join(' or ');
-    return `.//android.view.View[${money}]`;
+    return $(`//android.view.View[${this.sortPopupLabel}]//android.view.View[contains(@content-desc, 'Highest Rated')]`);
   }
 
   private filterCheckbox(headerLabel: string) {
@@ -279,7 +262,7 @@ export class PfLocator {
 
   private get productFilterLabel() {
     return [
-      'مجموعة المنتجات','Product Range', 'Productgamma', 'Clase', 'Gamme de produits', '產品種類', 'Terméktípus', 'Ragam Produk', 'סדרות מוצרים', 
+      'مجموعة المنتجات','Product Range', 'Product range', 'Productgamma', 'Clase', 'Gamme de produits', '產品種類', 'Terméktípus', 'Ragam Produk', 'סדרות מוצרים', 
       'Gamma di prodotti', '製品カテゴリ', 'Gama de productos', 'Productassortiment', 'Gama de producto', 'Oferta produktów', 'Gama de produse', 
       'Produktsortiment', 'รุ่น', 'Ürün Çeşitleri', '類型', 'Phạm vi sản phẩm', 'Produktová řada', 'Serie',
     ].map((label) => `contains(@content-desc, '${label}')`).join(' or ');

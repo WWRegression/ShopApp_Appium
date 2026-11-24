@@ -316,8 +316,13 @@ export class BasePage {
     await driver
       .waitUntil(
         async () => {
-          // The first-launch cookie popup covers Home and stays up for verifyAndCloseCookiePopup, so it counts as loaded
-          if ((await this.isAppScreenShown()) || (await isDisplayedOrFalse(this.popupLocator.cookieAcceptButton))) {
+          // The first-launch cookie popup covers Home and stays up for verifyAndCloseCookiePopup, so it counts as loaded.
+          // A page with header Back (Checkout, PD) left by an earlier TC is also up; the caller goes back to the BNB
+          if (
+            (await this.isAppScreenShown()) ||
+            (await isDisplayedOrFalse(this.popupLocator.cookieAcceptButton)) ||
+            (await isDisplayedOrFalse(this.headerLocator.backButton))
+          ) {
             return true;
           }
           await this.closeTopPopup({ keepCookie: true });
@@ -364,10 +369,10 @@ export class BasePage {
       return false;
     }
     console.warn('[matchesHeaderTitle] title:', title, 'expected:', expected);
-    // includes: "Samsung Chat", "Samsung My Page" still match Chat / My Page
+    // "Samsung Chat", "Samsung My Page" match Chat / My Page; "Samsung Education Shop" is not Shop
     return BasePage.titleTexts[expected].some((text) => {
       const expectedText = text.trim();
-      return matchesText(title, expectedText) || title.includes(expectedText);
+      return matchesText(title, expectedText) || matchesText(title, `Samsung ${expectedText}`);
     });
   }
 

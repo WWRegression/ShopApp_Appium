@@ -484,6 +484,8 @@ export class ShopLocator {
         @content-desc = 'Confirma o teu email de estudante' or
         @content-desc = 'Xác nhận email của bạn'
       ] |
+      //android.widget.Button[@content-desc = 'Samsung\n教育優惠7折起'] |
+      //android.widget.Button[@content-desc = 'Samsung\nSamsung Education Shop'] |
       //android.widget.TextView[contains(@text, "Eğitim İndirim Programı’na kaydolmak")]`
     );
   }
@@ -502,7 +504,9 @@ export class ShopLocator {
         @content-desc = 'Potencia tu trabajo con Samsung' or
         @content-desc = '驗證您的企業電郵' or
         @content-desc='Xác nhận email của bạn'
-      ]`
+      ]
+      |
+      //android.widget.Button[@content-desc = 'Samsung\nSamsung Corporate Shop']`
     );
   }
 

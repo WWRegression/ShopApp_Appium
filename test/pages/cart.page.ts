@@ -10,8 +10,7 @@ import { getElementLabel, clickIfDisplayed, clickElement, isDisplayedOrFalse, js
 import { assertEqual } from '../helpers/validation.helper';
 import { markFailed, markFailedAndStop, markStepSkipped, FieldCheck } from '../helpers/report.helper';
 import { currentSiteCode } from '../helpers/tc-filter.helper';
-import { getSiteData } from '../../config/site';
-import { parseNumber, removeNonWordChars, normalizeProductName, productNameMatches, parsePriceValues, parseCurrencyAmounts, isSamePrice } from '../helpers/data.helper';
+import { parseNumber, removeNonWordChars, normalizeProductName, productNameMatches, parsePriceValues, parseCurrencyAmounts, parsePrice, isSamePrice } from '../helpers/data.helper';
 
 export interface CartItemOptions {
   deviceName?: string;
@@ -205,7 +204,7 @@ export class CartPage extends BasePage {
    * or PF − Total Saving. Returns the cart price for checkout.
    */
   async verifyItemPrice(sku: string, pfPrice: number): Promise<number> {
-    const cartPrice = parsePriceValues(await this.getItemPrice(sku))[0] ?? NaN;
+    const cartPrice = parsePrice(await this.getItemPrice(sku));
     const banners = await this.getPromotionBannerTexts(sku);
     let expected = pfPrice;
     let reason = 'no discount';
@@ -218,8 +217,8 @@ export class CartPage extends BasePage {
     if (!pass) {
       // Banners without an amount (AE "Your extra discount is applied"): the item shows the discount total
       const discountText = ((await this.locator.itemDiscount(sku).getText().catch(() => '')) ?? '').trim();
-      const discount = parsePriceValues(discountText)[0];
-      if (discount !== undefined && isSamePrice(cartPrice, pfPrice - discount)) {
+      const discount = parsePrice(discountText);
+      if (!Number.isNaN(discount) && isSamePrice(cartPrice, pfPrice - discount)) {
         pass = true;
         expected = pfPrice - discount;
         reason = `PF − item discount "${discountText}", promotions ${JSON.stringify(banners)}`;
@@ -233,9 +232,11 @@ export class CartPage extends BasePage {
         reason = `PF − Total Saving (${saving})`;
       }
     }
-    console.log(`[verifyItemPrice] expected=${expected} (${reason}, PF ${pfPrice}) actual=${cartPrice} (cart) result=${pass ? 'PASS' : 'FAIL'}`);
+    // Size of an unknown cart discount, so it can be added to promotionDiscount
+    const gap = `PF − cart ${(pfPrice - cartPrice).toFixed(2)} (${(((pfPrice - cartPrice) / pfPrice) * 100).toFixed(2)}%)`;
+    console.log(`[verifyItemPrice] expected=${expected} (${reason}, PF ${pfPrice}) actual=${cartPrice} (cart) result=${pass ? 'PASS' : 'FAIL'}${pass ? '' : `, ${gap}`}`);
     markFailedAndStop(
-      [{ label: 'cart price does not match the PF price with the cart discounts', pass, detail: `PF ${pfPrice}, expected ${expected}, cart ${cartPrice}, promotions ${JSON.stringify(banners)}` }],
+      [{ label: 'cart price does not match the PF price with the cart discounts', pass, detail: `PF ${pfPrice}, expected ${expected}, cart ${cartPrice}, ${gap}, promotions ${JSON.stringify(banners)}` }],
       'verifyItemPrice'
     );
     return cartPrice;
@@ -246,24 +247,24 @@ export class CartPage extends BasePage {
    * is subtracted; a text with no amount (or cut off before it) uses promotionDiscount below.
    */
   private applyPromotions(price: number, banners: string[]): number {
-    // Promotions whose text shows no amount: one value per site, or per device name and storage
-    const promotionDiscount: Record<string, number | Record<string, Record<string, number>>> = {
+    // Promotions whose text shows no amount: an amount, or a share such as PE first purchase "Adicional por tu primera compra" (3%)
+    const promotionDiscount: Record<string, number | string> = {
       VN: 1000000,
-      TW: {
-        'Galaxy S26 Ultra': { '1TB': 14000, '512GB': 11111, '256GB': 10000 },
-        'Galaxy S26+': { '512GB': 9000, '256GB': 8000 },
-        'Galaxy S26': { '512GB': 8000, '256GB': 7000 },
-      },
+      TW: 5500,
+      PE: '3%',
     };
-    const { product } = getSiteData();
-    const setting = promotionDiscount[currentSiteCode()];
-    const fixedDiscount = typeof setting === 'number' ? setting : (setting?.[product.deviceName]?.[product.storage] ?? 0);
+    const setting = promotionDiscount[currentSiteCode()] ?? 0;
+    const applySiteDiscount = (current: number): number =>
+      typeof setting === 'string' ? current * (1 - parseFloat(setting) / 100) : current - setting;
     return banners.reduce((current, text) => {
       const percent = text.match(/(\d+(?:[.,]\d+)?)\s*%/);
       if (percent) {
         return current * (1 - Number(percent[1].replace(',', '.')) / 100);
       }
-      return current - (parseCurrencyAmounts(text)[0] ?? fixedDiscount);
+      // An amount without a currency is written "1,000.-" (TH) / "500,-"
+      const dashAmount = text.match(/(\d[\d.,]*)[.,]-/)?.[1];
+      const amount = parseCurrencyAmounts(text)[0] ?? (dashAmount ? parsePriceValues(dashAmount)[0] : undefined);
+      return amount !== undefined ? current - amount : applySiteDiscount(current);
     }, price);
   }
 
@@ -275,7 +276,7 @@ export class CartPage extends BasePage {
       await saving.waitForDisplayed({ timeout: 3000 }).catch(() => undefined);
     }
     const text = (await saving.getText().catch(() => '')) ?? '';
-    return parsePriceValues(text)[0] ?? NaN;
+    return parsePrice(text);
   }
 
   /** Promotion texts on the cart item and the e-voucher message; texts that are not a price discount (Katalon list) are skipped. */
@@ -464,31 +465,22 @@ export class CartPage extends BasePage {
     markFailed([{ label: 'cart is empty', pass: empty }], 'verifyCartIsEmpty');
   }
 
-  /** Decrements quantity via the stepper - button. */
+  /** Decrements quantity via the stepper - button; the item's own quantity must go down by 1 (bundled gifts such as TW change the cart total). */
   async decreaseQuantity(sku: string): Promise<void> {
-    const before_bnbCount = await this.getBNBCartCount();
     await this.selectBnbMenu('cart');
-
     await this.prepareCartPage();
-    const before_cartCount = await this.getCartTotalCount();
-    console.warn(`[decreaseQuantity] before_bnbCount: ${before_bnbCount} | before_cartCount: ${before_cartCount}`);
+    const before = await this.getItemQuantity(sku);
+    console.log(`[decreaseQuantity] sku=${sku} quantity before=${before}`);
 
-    const decreaseButton = await this.locator.quantityDecreaseButton(sku);
+    const decreaseButton = this.locator.quantityDecreaseButton(sku);
     if (await isDisplayedOrFalse(decreaseButton)) {
       await jsTouchStart(decreaseButton);
-      await jsClick(decreaseButton);      
+      await jsClick(decreaseButton);
     } else {
       await this.removeOneCartItem();
-    }    
+    }
     await driver.pause(3000);
-    // await this.locator.checkoutButtons.waitForEnabled({ timeout: 3000 });
-    
-    const after_cartCount = await this.getCartTotalCount();
-    const after_bnbCount = await this.getBNBCartCount();
-    console.warn(`[decreaseQuantity] after_bnbCount: ${after_bnbCount} | after_cartCount: ${after_cartCount}`);
-
-    assertEqual(after_cartCount, before_cartCount - 1);
-    assertEqual(after_bnbCount, before_bnbCount - 1);
+    await this.verifyItemQuantity(sku, before - 1);
   }
 
   /**

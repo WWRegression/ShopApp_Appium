@@ -33,6 +33,7 @@ describe('PROD_BACKWARD_01', function () {
       if (onPd) {
         await pdPage.verifyProductName(pfProductName);
         await pdPage.verifyBnbDisplayed('PD');
+        await pdPage.scPlus.selectNoForService();
         await pdPage.clickAddToCart();
       } else {
         await bcPage.verifyProductName(pfProductName);

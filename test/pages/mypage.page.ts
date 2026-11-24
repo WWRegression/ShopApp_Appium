@@ -424,7 +424,8 @@ export class MypagePage extends ShopPage {
       pass = await waitForDisplayedOrFalse(this.locator.productMenuPage(menu), { timeout: 15000 });
       actual = `${pass ? 'shown' : 'not shown'} on the native screen`;
     } else {
-      const url = await this.switchToNewWebViewWindow(10000);
+      // My Repairs opens about 15s after the click, behind the SSO hop
+      const url = await this.switchToNewWebViewWindow(20000);
       pass = !!url && (await waitForDisplayedOrFalse(this.locator.productMenuPage(menu), { timeout: 15000 }));
       actual = url ? `${pass ? 'shown' : 'not shown'} in the new WebView window ${url}` : 'no new WebView window opened';
       await switchToNative();
@@ -442,7 +443,10 @@ export class MypagePage extends ShopPage {
     await driver
       .waitUntil(
         async () => {
-          const window = (await getDetailedWebViewWindows()).find((w) => !this.knownPageIds.has(w.webviewPageId));
+          // The SSO hop (account.samsung.com) closes and the menu page opens in another window
+          const window = (await getDetailedWebViewWindows()).find(
+            (w) => !this.knownPageIds.has(w.webviewPageId) && !w.url.includes('account.samsung.com')
+          );
           if (!window) {
             return false;
           }

@@ -1,6 +1,7 @@
 import { AddedService } from '../added-service.interface';
 import { PdLocator } from '../../locators/pd.locator';
 import { parsePriceToNumber } from '../../helpers/data.helper';
+import { isExistingInWebView, scrollAndWdioClick } from '../../helpers/element.helper';
 
 export class PdScPlusService implements AddedService {
   private readonly locator = new PdLocator();
@@ -10,9 +11,15 @@ export class PdScPlusService implements AddedService {
     await this.locator.scPlusAddButton.click();
   }
 
+  /** Selects "No" for Samsung Care+; AT PD keeps Buy blocked until Care+ or No is picked. */
   async selectNoForService(): Promise<void> {
-    // TODO: Implement PD Samsung Care+ "No" option
-    await this.locator.scPlusNoButton.click();
+    const no = this.locator.scPlusNoButton;
+    if (!(await isExistingInWebView(no))) {
+      console.warn('[PD.SCPLUS.selectNoForService] SC+ section not exists');
+      return;
+    }
+    await scrollAndWdioClick(no);
+    console.log('[PD.SCPLUS.selectNoForService] No clicked');
   }
 
   async removeService(): Promise<void> {

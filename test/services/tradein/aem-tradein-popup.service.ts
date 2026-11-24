@@ -1,9 +1,7 @@
 import { AemTradeInPopupLocator, TRADE_IN_STEPS, TradeInStep } from '../../locators/aem-tradein-popup.locator';
 import {
   clickIfDisplayed,
-  getEnabledElements,
   getInputValue,
-  isAnySelected,
   isDisplayedOrFalse,
   jsClick,
   scrollAndWdioClick,
@@ -43,6 +41,15 @@ const CONDITION_ANSWERS: Record<string, (question: number) => number | null> = {
   UK: (q) => (q === 0 ? 0 : null),
   IN: (q) => [0, 1, 1, 1, 0, 0][q] ?? 0,
 };
+
+/** A shown answer input of a condition question and its state. */
+interface AnswerOption {
+  element: WebdriverIO.Element;
+  text: string;
+  selected: boolean;
+  enabled: boolean;
+  acceptYes: boolean;
+}
 
 interface ActiveStep {
   step: TradeInStep | null;
@@ -159,8 +166,9 @@ export class AemTradeInPopupService {
       case 'select-device': {
         await this.enterPincodeIfShown(stepEl, input.zipCode);
         const skipped = await this.selectDevice(stepEl, input);
-        // Some sites (e.g. IN) ask for the IMEI in this step once the device is picked.
-        if (await waitForDisplayedOrFalse(stepEl.$(this.locator.imeiInput), { timeout: 2000 })) {
+        // Some sites (e.g. IN) ask for the IMEI in this step once the device is picked; Next stays disabled until then
+        const nextReady = await stepEl.$(this.locator.nextButton).isEnabled().catch(() => false);
+        if (!nextReady && (await waitForDisplayedOrFalse(stepEl.$(this.locator.imeiInput), { timeout: 2000 }))) {
           await this.enterImei(stepEl, input.imei, this.locator.imeiInput, [stepEl.$(this.locator.nextButton)]);
         }
         // Some sites (e.g. NZ) put required confirm checkboxes under the device list.
@@ -257,13 +265,13 @@ export class AemTradeInPopupService {
       log('  no option shown');
       return;
     }
-    if (await isAnySelected(first)) {
+    if (first.some((option) => option.selected)) {
       log('  option already selected');
       return;
     }
-    const [option] = await getEnabledElements(first);
+    const option = first.find((item) => item.enabled);
     if (option) {
-      await this.choose(option, 'option');
+      await this.choose(option.element, 'option');
     } else {
       log('  every option disabled');
     }
@@ -387,19 +395,21 @@ export class AemTradeInPopupService {
           log(`  ${question}: left as is (site rule)`);
           continue;
         }
-        if (await isAnySelected(answers)) {
+        if (answers.some((answer) => answer.selected)) {
           continue;
         }
         // An earlier answer can disable some options; fall back to the first enabled one.
-        const enabled = await getEnabledElements(answers);
+        const enabled = answers.filter((answer) => answer.enabled);
         if (enabled.length === 0) {
           log(`  ${question}: every answer disabled, skipped`);
           continue;
         }
-        const preferred = (await this.findAcceptYes(enabled)) ?? answers[pick];
+        const preferred = enabled.find((answer) => answer.acceptYes) ?? answers[pick];
         const target = preferred && enabled.includes(preferred) ? preferred : enabled[0];
         const fallback = target !== preferred ? ', preferred disabled' : '';
-        await this.choose(target, `${question} answer ${answers.indexOf(target) + 1}/${answers.length}${fallback}`);
+        log(`  ${question} answer ${answers.indexOf(target) + 1}/${answers.length}${fallback}: "${target.text}"`);
+        // The next pass reads the state again, so an unselected answer is clicked once more
+        await jsClick(target.element);
         answered = true;
       }
       if (!answered) {
@@ -409,40 +419,32 @@ export class AemTradeInPopupService {
     }
   }
 
-  /** Answer groups (by name) whose options are on screen; follow-up questions can sit hidden in the DOM. */
-  private async shownQuestions(stepEl: WebdriverIO.Element): Promise<WebdriverIO.Element[][]> {
-    const questions = new Map<string, WebdriverIO.Element[]>();
-    for (const option of await stepEl.$$(this.locator.answerOptions)) {
-      if (!(await this.isOptionShown(option))) {
-        continue;
+  /** Answer groups (by name) whose options are on screen; follow-up questions can sit hidden in the DOM. States are read in one call. */
+  private async shownQuestions(stepEl: WebdriverIO.Element): Promise<AnswerOption[][]> {
+    const elements = await stepEl.$$(this.locator.answerOptions).getElements();
+    const states = await driver.execute(
+      (step, selector) =>
+        Array.from((step as unknown as HTMLElement).querySelectorAll<HTMLInputElement>(selector)).map((input) => ({
+          // Inputs are often visually hidden behind a label, so check the label (or parent) is rendered
+          shown: Boolean((input.labels?.[0] ?? input.parentElement)?.getClientRects().length),
+          name: input.name,
+          text: ((input.labels?.[0] ?? input).textContent || input.value).replace(/\s+/g, ' ').trim().slice(0, 60),
+          selected: input.checked,
+          enabled: !input.disabled,
+          acceptYes: (input.getAttribute('accept_data') ?? input.getAttribute('accept-data')) === 'yes',
+        })),
+      stepEl,
+      this.locator.answerOptions
+    );
+
+    const questions = new Map<string, AnswerOption[]>();
+    states.forEach((state, i) => {
+      if (state.shown) {
+        const name = state.name || `#${questions.size}`;
+        questions.set(name, [...(questions.get(name) ?? []), { element: elements[i], ...state }]);
       }
-      const name = (await option.getAttribute('name').catch(() => '')) || `#${questions.size}`;
-      questions.set(name, [...(questions.get(name) ?? []), option]);
-    }
+    });
     return [...questions.values()];
-  }
-
-  /** Inputs are often visually hidden behind a label, so check the label (or parent) is rendered. */
-  private async isOptionShown(option: WebdriverIO.Element): Promise<boolean> {
-    return driver
-      .execute((node) => {
-        const input = node as unknown as HTMLInputElement;
-        const target = input.labels?.[0] ?? input.parentElement;
-        return Boolean(target && target.getClientRects().length > 0);
-      }, option)
-      .catch(() => false);
-  }
-
-  private async findAcceptYes(answers: WebdriverIO.Element[]): Promise<WebdriverIO.Element | undefined> {
-    for (const answer of answers) {
-      const accept =
-        (await answer.getAttribute('accept_data').catch(() => null)) ??
-        (await answer.getAttribute('accept-data').catch(() => null));
-      if (accept === 'yes') {
-        return answer;
-      }
-    }
-    return undefined;
   }
 
   private async hasUncheckedTerms(stepEl: WebdriverIO.Element): Promise<boolean> {
@@ -530,8 +532,8 @@ export class AemTradeInPopupService {
       return;
     }
     await jsClick(el);
-    await driver.pause(500);
-    if (!(await el.isSelected().catch(() => false))) {
+    const selected = await el.waitUntil(() => el.isSelected(), { timeout: 2000, interval: 200 }).then(() => true, () => false);
+    if (!selected) {
       throw new Error(`[TradeIn] input not selected after click ${await this.describe(el)}`);
     }
   }

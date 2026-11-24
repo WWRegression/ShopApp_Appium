@@ -126,6 +126,8 @@ export class CartTradeInPopupService {
         await this.checkAllTerms();
         break;
       case 'apply-discount':
+        // TW draws the terms after the step button changes
+        await this.locator.termsCheckboxes[0].waitForExist({ timeout: 1000 }).catch(() => undefined);
         await this.checkAllTerms();
         await this.enterImeiIfShown(input.imei, 0);
         break;
@@ -384,6 +386,10 @@ export class CartTradeInPopupService {
     while (Date.now() < deadline) {
       marked = await this.markNextClosedDeviceList();
       if (!marked) {
+        // TW opens the next list by itself after the brand is picked
+        if (await this.isDeviceListOpen()) {
+          return true;
+        }
         await driver.pause(200);
         continue;
       }

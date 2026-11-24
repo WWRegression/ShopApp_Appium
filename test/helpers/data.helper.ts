@@ -57,8 +57,48 @@ export function parseCurrencyAmounts(text: string): number[] {
   // A space can also split thousands ("R 1 500")
   const amount = '[\\d\\u066B\\u066C]+(?:[.,][\\d\\u066B\\u066C]+|[\\s\\u00A0\\u202F]\\d{3}(?!\\d))*';
   const currency = '\\$|€|£|¥|₩|₱|₫|₹|₪|⃁|円|Rp|RM|AED|د\\.إ|SAR|ر\\.س|VND|đ|Kč|Ft|lei|zł|kr|TL|₺|฿|S\\/|\\bR';
-  const pattern = new RegExp(`(?:${currency})\\s?(${amount})|(${amount})\\s?(?:${currency})`, 'g');
-  return [...(text ?? '').matchAll(pattern)].map((match) => parsePriceValues(match[1] ?? match[2])[0]);
+  // ID writes large amounts with a word: "Rp1 juta" = 1,000,000, "Rp500 ribu" = 500,000
+  const units: Record<string, number> = { juta: 1000000, ribu: 1000 };
+  const pattern = new RegExp(`(?:${currency})\\s?(${amount})(?:\\s?([Jj]uta|[Rr]ibu)\\b)?|(${amount})\\s?(?:${currency})`, 'g');
+  return [...(text ?? '').matchAll(pattern)].map((match) => {
+    const unit = units[(match[2] ?? '').toLowerCase()];
+    // Before a unit word the comma is a decimal: "1,5 juta" = 1,500,000
+    return unit ? Number(match[1].replace(',', '.')) * unit : parsePriceValues(match[1] ?? match[3])[0];
+  });
+}
+
+// Symbols written next to a price; "NT$" still counts. Arabic: AED د.إ, SAR ر.س, QAR ر.ق, KWD د.ك, BHD د.ب, OMR ر.ع, EGP ج.م, JOD د.ا, MAD د.م
+const PRICE_SYMBOL = '\\$|€|£|¥|₩|₱|₫|₹|₪|⃁|﷼|円|฿|₺|₴|₸|₡|₲|د\\.إ|ر\\.س|ر\\.ق|د\\.ك|د\\.ب|ر\\.ع|ج\\.م|د\\.ا|د\\.م';
+// Letter currencies, upper-case codes so "try" or "all" stay words
+const PRICE_CODE =
+  'Kč|Ft|lei|zł|kr|лв\\.?|din\\.?|Bs\\.?|đ|S\\/|Rp|rp|R|' +
+  'AED|SAR|QAR|KWD|BHD|OMR|EGP|JOD|MAD|TND|DZD|TRY|TL|PLN|CZK|HUF|RON|BGN|SEK|NOK|DKK|CHF|GBP|UAH|KZT|MYR|RM|SGD|HKD|TWD|CNY|' +
+  'JPY|INR|IDR|PHP|THB|AUD|NZD|CAD|MXN|BRL|ARS|CLP|COP|PEN|ZAR|ILS|VND|vnd|USD|usd|EUR|eur|KRW|krw';
+// The currency must touch the number; a code also needs a word edge, so "Ekran" / "đồng hồ" are not prices
+const PRICE_PATTERN = new RegExp(
+  `(?:${PRICE_SYMBOL})\\s?\\d|\\d\\s?(?:${PRICE_SYMBOL})|(?:^|[^\\p{L}])(?:${PRICE_CODE})\\s?\\d|\\d\\s?(?:${PRICE_CODE})(?![\\p{L}])`,
+  'u'
+);
+
+/** True when the text is a price: a number next to a currency, or NL/BE whole euros "1.609,-". */
+export function isPriceLabel(text: string): boolean {
+  const value = text ?? '';
+  return /^\d{1,3}(?:[.\s]?\d{3})*,-$/m.test(value) || PRICE_PATTERN.test(value);
+}
+
+/** First price line, preferring a bare price over a badge such as "Save £110" ("Save £110 / £389.00 / £499.00"). */
+export function pickPriceLine(lines: string[]): string | undefined {
+  const priceLines = lines.filter((line) => isPriceLabel(line));
+  // Currency codes are at most 3 letters, so a 4+ letter word marks a badge
+  return priceLines.find((line) => !/\p{L}{4,}/u.test(line)) ?? priceLines[0];
+}
+
+/** Price in a (multi-line) text: the price line is picked first, else the first number (BE "1409"); NaN when there is no number. */
+export function parsePrice(text: string): number {
+  const lines = (text ?? '').split(/\r?\n/).map((line) => line.trim());
+  // "1609,-" → "1609", CH "1’299.00" → "1299.00"
+  const line = (pickPriceLine(lines) ?? text ?? '').replace(/,-$/, '').replace(/(\d)['’](\d)/g, '$1$2');
+  return parsePriceValues(line)[0] ?? NaN;
 }
 
 /** True when two prices are the same amount (to the cent). */

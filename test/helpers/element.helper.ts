@@ -474,11 +474,13 @@ async function getNewPages(pageIdsBefore: Set<string>): Promise<string[]> {
   return pages;
 }
 
-/** Taps the link and waits up to 8s: a URL link must open that URL, a text link anything. */
+/** Taps the link and waits up to 8s: a URL link must open that URL (a .pdf URL may open the PDF viewer with its file name), a text link anything. */
 async function clickLinkAndCheckRedirect(link: ScreenLink): Promise<LinkResult> {
   const isUrl = /^(https?:\/\/)?[\w-]+(\.[\w-]+)+\//i.test(link.name);
   const expected = isUrl ? link.name.replace(/^https?:\/\//i, '').replace(/[?#].*$/, '').replace(/\/$/, '').toLowerCase() : 'new page';
-  const urlOpened = (pages: string[]) => pages.some((page) => page.toLowerCase().includes(expected));
+  const pdfName = isUrl && expected.endsWith('.pdf') ? expected.split('/').pop() : '';
+  const urlOpened = (pages: string[], appPage: string) =>
+    pages.some((page) => page.toLowerCase().includes(expected)) || (!!pdfName && appPage.toLowerCase() === pdfName);
   const pageIdsBefore = new Set((await getBrowserPages()).map((page) => page.id));
   await tapAtCoordinates(link.tapX, link.tapY);
 
@@ -488,12 +490,12 @@ async function clickLinkAndCheckRedirect(link: ScreenLink): Promise<LinkResult> 
   while (Date.now() < deadline) {
     pages = await getNewPages(pageIdsBefore);
     // A WebView shows Back before its URL, so a URL link waits for the URL
-    if (isUrl ? urlOpened(pages) : pages.length > 0) {
+    if (isUrl ? urlOpened(pages, '') : pages.length > 0) {
       break;
     }
-    if (!isUrl) {
+    if (!isUrl || pdfName) {
       appPage = await getAppPageName();
-      if (appPage) {
+      if (isUrl ? urlOpened(pages, appPage) : appPage) {
         break;
       }
     }
@@ -505,7 +507,7 @@ async function clickLinkAndCheckRedirect(link: ScreenLink): Promise<LinkResult> 
 
   const actual = pages.join(' | ') || appPage || 'nothing opened';
   const opened = actual !== 'nothing opened';
-  return { name: link.name, pass: isUrl ? urlOpened(pages) : opened, opened, expected, actual };
+  return { name: link.name, pass: isUrl ? urlOpened(pages, appPage) : opened, opened, expected, actual };
 }
 
 /**

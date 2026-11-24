@@ -5,7 +5,7 @@ import { PdLocator } from '../locators/pd.locator';
 import { switchToNative, getCurrentWebViewPage } from '../helpers/context.helper';
 import { scrollByBoundary, scrollDown, scrollListDown } from '../helpers/gesture.helper';
 import { currentSiteCode } from '../helpers/tc-filter.helper';
-import { normalizeText, isExactTokenMatch, stripMarkerText, normalizeProductName, parsePriceToNumber } from '../helpers/data.helper';
+import { normalizeText, isExactTokenMatch, stripMarkerText, normalizeProductName, isPriceLabel, pickPriceLine, parsePrice } from '../helpers/data.helper';
 import { clickElement, getElementLabel, isDisplayedOrFalse, scrollUntilVisible, waitForDisplayedOrFalse, readDisplayedText } from '../helpers/element.helper';
 import { markFailed, markFailedAndStop, type FieldCheck } from '../helpers/report.helper';
 import { ShopPage, type CategoryMismatch } from './shop.page';
@@ -34,6 +34,8 @@ export type PfWishlistItem = { sku: string; deviceName: string };
 
 const FILTER_EXCEPTION_KEYWORDS: Record<string, string[]> = {
   'galaxy z': ['fold', 'flip', 'فولد', 'فليب'],
+  'galaxy z（折りたたみ）': ['fold', 'flip', 'galaxy z'],
+  'galaxy s（ハイエンド）': ['galaxy s'],
   fhd: ['flip', 'فليب', 'a57'],
   'fhd+': ['s25'],
   qxga: ['fold', 'فولد'],
@@ -151,16 +153,14 @@ export class PfPage extends BasePage {
   async getFirstCardPrice(): Promise<number> {
     await switchToNative();
     await this.isPfCardDisplayed();
-    const [card] = [...(await this.pflocator.productGrid)];
+    // Same card parsing as collectPfProducts, so BE "1999" next to the SKU and US badges are read the same way
+    const rejected: string[] = [];
+    const [card] = this.parsePfCards(await driver.getPageSource(), rejected);
+    const price = card?.price || NaN;
+    console.log(`[getFirstCardPrice] sku=${card?.sku ?? ''} name="${card?.name ?? ''}" price=${price}`);
     if (!card) {
-      return NaN;
+      rejected.forEach((line) => console.log(`[getFirstCardPrice]    not a card: ${line}`));
     }
-    const cardDesc = ((await card.getAttribute('content-desc').catch(() => '')) ?? '').trim();
-    const priceText = this.isPriceLabel(cardDesc)
-      ? cardDesc
-      : await this.firstContentDesc([...(await this.pflocator.cardPrices(card))]);
-    const price = priceText ? this.parseCardPrice(priceText) : NaN;
-    console.log(`[getFirstCardPrice] priceText="${priceText}" price=${price}`);
     return price;
   }
 
@@ -637,14 +637,16 @@ export class PfPage extends BasePage {
   }
 
   private async selectPriceSort(): Promise<PfSortChoice> {
-    const option = this.pflocator.priceHighToLowOption;
-    const shown = await this.scrollUntilShown(option, 5);
-    markFailedAndStop([{ label: 'price sort option not found', pass: shown }], 'selectPriceSort');
-    
+    const price = this.pflocator.priceHighToLowOption;
+    // Sites without a price sort (TH) sort by rating
+    const kind: PfSortKind = (await this.scrollUntilShown(price, 5)) ? 'price' : 'rating';
+    const option = kind === 'price' ? price : this.pflocator.ratingSortOption;
+    markFailedAndStop([{ label: 'price or rating sort option not found', pass: await isDisplayedOrFalse(option) }], 'selectPriceSort');
+
     const value = (await getElementLabel(option)).trim();
     await clickElement(option, { timeout: 5000 });
-    console.log(`[selectPriceSort] price="${value}"`);
-    return { kind: 'price', value };
+    console.log(`[selectPriceSort] ${kind}="${value}"`);
+    return { kind, value };
   }
 
   private async scrollUntilShown(element: ChainablePromiseElement, scrolls: number): Promise<boolean> {
@@ -803,8 +805,8 @@ export class PfPage extends BasePage {
         this.hasDescendant(node, (child) => child.cls.endsWith('ImageView'));
       // Some cards have no wishlist and no Buy in view: AE services (price on the card desc),
       // AU list cards that cannot be wishlisted (price on a child, no SKU anywhere; merged by title).
-      const anchored = this.isPriceLabel(node.desc) || this.hasDescendant(node, (child) =>
-        child.cls.endsWith('Button') || this.isWishlistLabel(child.desc) || this.isPriceLabel(child.desc));
+      const anchored = isPriceLabel(node.desc) || this.hasDescendant(node, (child) =>
+        child.cls.endsWith('Button') || this.isWishlistLabel(child.desc) || isPriceLabel(child.desc));
       const card = candidate && anchored ? this.parsePfCardNode(node) : undefined;
       if (card) {
         cards.push(card);
@@ -835,9 +837,9 @@ export class PfPage extends BasePage {
     // Trusted only on a desc that also carries the SKU, so a number elsewhere is never read as a price.
     const barePrice = ownSku ? ownLines.find((line) => /^\d{1,3}(?:[.\s  ]?\d{3})*(?:[.,]\d{1,2})?$/.test(line)) : undefined;
     // A child price node may be a badge ("SAVE $ 350.00") placed before the real price ("$ 1249.99\n$ 1599.99"), so prefer one with a bare price line
-    const childPrices = nodes.map((node) => node.desc).filter((desc) => this.isPriceLabel(desc));
-    const childPrice = childPrices.find((desc) => desc.split(/\r?\n/).some((line) => this.isPriceLabel(line) && !/\p{L}{4,}/u.test(line))) ?? childPrices[0];
-    const priceText = this.pickPriceLine(ownLines) ?? barePrice ?? childPrice ?? '';
+    const childPrices = nodes.map((node) => node.desc).filter((desc) => isPriceLabel(desc));
+    const childPrice = childPrices.find((desc) => desc.split(/\r?\n/).some((line) => isPriceLabel(line) && !/\p{L}{4,}/u.test(line))) ?? childPrices[0];
+    const priceText = pickPriceLine(ownLines) ?? barePrice ?? childPrice ?? '';
     if (!sku && !priceText) {
       return undefined;
     }
@@ -848,7 +850,7 @@ export class PfPage extends BasePage {
 
     // A desc with neither price nor SKU is the title itself (list cards, CN), whatever its wording.
     // A price/SKU desc never holds the title, only promos ("-10% met bf26"); its title is a child, or off screen until a later scroll.
-    const descIsTitle = !ownSku && !ownLines.some((line) => this.isPriceLabel(line));
+    const descIsTitle = !ownSku && !ownLines.some((line) => isPriceLabel(line));
     const ownTitle = descIsTitle ? ownLines.find((line) => this.isProductLabel(line)) : undefined;
     const childTitle = this.cardTitleChild(card);
     const name = ownTitle ?? childTitle ?? '';
@@ -858,7 +860,7 @@ export class PfPage extends BasePage {
     return {
       name,
       sku,
-      price: priceText ? this.parseCardPrice(priceText) : 0,
+      price: (priceText && parsePrice(priceText)) || 0,
       rating: Number((ratingMatch?.[1] ?? '0').replace(',', '.')),
       outOfStock: this.isOutOfStock([card.desc, name, ...imageLabels].join('\n')),
       top: card.top,
@@ -1031,7 +1033,7 @@ export class PfPage extends BasePage {
     }
     above.sort((a, b) => b.y - a.y);
     for (const { text } of above) {
-      if (this.isPriceLabel(text) || this.cardSku(text) || this.isWishlistLabel(text)) {
+      if (isPriceLabel(text) || this.cardSku(text) || this.isWishlistLabel(text)) {
         break;
       }
       if (this.isProductLabel(text) && this.isProductTitle(text)) {
@@ -1044,7 +1046,7 @@ export class PfPage extends BasePage {
   /** A title line. Prices, storage chips, and wishlist hearts are not titles. */
   private isProductLabel(label: string): boolean {
     // Energy label / product sheet links carry the SKU, product titles do not
-    return Boolean(label) && !this.isPriceLabel(label) && !this.isStorageLabel(label) && !this.isWishlistLabel(label) && !this.cardSku(label);
+    return Boolean(label) && !isPriceLabel(label) && !this.isStorageLabel(label) && !this.isWishlistLabel(label) && !this.cardSku(label);
   }
 
   /** Wishlist heart. The label carries the SKU, e.g. "Add to wishlist SM-A185FZKDEUB". */
@@ -1055,70 +1057,6 @@ export class PfPage extends BasePage {
     );
   }
 
-  /** First match only. `$$` returns at once, so a missing child does not sit on `waitforTimeout`. */
-  private async firstContentDesc(nodes: WebdriverIO.Element[]): Promise<string> {
-    const found = nodes[0];
-    if (!found) {
-      return '';
-    }
-    return ((await found.getAttribute('content-desc').catch(() => '')) ?? '').trim();
-  }
-
-  /** Card content-desc on this PF is the price, e.g. "52.990.000 VND", "Rp10.499.000", "R 27 499,00", or "2,499.00 ⃁". */
-  private isPriceLabel(label: string): boolean {
-    // Codes need a word edge: "Enterprise" holds "rp", "Neuro" holds "eur".
-    // NL/BE write whole euros without a symbol: "1609,-", "1.609,-" (a line of its own)
-    const wholeEuros = /^\d{1,3}(?:[.\s]?\d{3})*,-$/m.test(label);
-    // Upper-case ISO codes only, so words such as "try" or "all" are not codes: "4,799.00 AED"
-    const isoCode = /\b(?:AED|SAR|QAR|KWD|BHD|OMR|EGP|JOD|MAD|TND|DZD|TRY|PLN|CZK|HUF|RON|BGN|SEK|NOK|DKK|CHF|GBP|UAH|KZT|MYR|SGD|HKD|TWD|CNY|JPY|INR|IDR|PHP|THB|AUD|NZD|CAD|MXN|BRL|ARS|CLP|COP|PEN|ZAR|ILS)\b/;
-    // SE writes "15 990 kr"
-    const krona = /\d\s*kr\b/.test(label);
-    // Local symbols written after the number: CZ "37 790,00 Kč", PL "zł", HU "Ft", RO "lei", BG "лв", RS "din", UA "₴", KZ "₸", TR "₺".
-    // Must touch the number and end the word, so "Ftp" or a word starting "lei…" is not a price.
-    // Symbols written before the number: PE "S/ 5,299.00", BO "Bs. 1.299", CR "₡", PY "₲", MY "RM7,699.00". Case-sensitive, touching the number.
-    const prefixSymbol = /(?:\bS\/|\bBs\.?|\bRM|₡|₲)[\s ]?\d/.test(label);
-    // Case-sensitive: "Ft" is forint, "3 ft" is feet.
-    const localSymbol = /\d[\s  ]*(?:Kč|zł|Ft|lei|лв\.?|din\.?|₴|₸|₺)(?!\p{L})/u.test(label);
-    // Arabic-script symbols on ar sites: AED د.إ, SAR ر.س, QAR ر.ق, KWD د.ك, BHD د.ب, OMR ر.ع, EGP ج.م, JOD د.ا, MAD د.م
-    const arabicSymbol = /د\.إ|ر\.س|ر\.ق|د\.ك|د\.ب|ر\.ع|ج\.م|د\.ا|د\.م/;
-    return (
-      wholeEuros ||
-      krona ||
-      localSymbol ||
-      prefixSymbol ||
-      (/\d/.test(label) && (isoCode.test(label) || arabicSymbol.test(label) || /\b(?:vnd|usd|eur|krw)\b|\brp\s*\d|\br\s*\d|\$|€|£|₩|¥|₫|﷼|⃁|₪|円|₱|฿|₹/i.test(label)))
-    );
-  }
-
-  /** First price line, preferring a bare price over a badge such as "Save £110" (UK: "Save £110 / £389.00 / £499.00"). */
-  private pickPriceLine(lines: string[]): string | undefined {
-    const priceLines = lines.filter((line) => this.isPriceLabel(line));
-    // Currency codes are at most 3 letters, so a 4+ letter word marks a badge
-    return priceLines.find((line) => !/\p{L}{4,}/u.test(line)) ?? priceLines[0];
-  }
-
-  /**
-   * "." groups thousands in "40.990.000 ₫". ZA uses spaces and a comma decimal, e.g. "R 27 499,00".
-   * The card text also carries the SKU on a later line.
-   */
-  private parseCardPrice(priceText: string): number {
-    const priceLine = this.pickPriceLine(priceText.split(/\r?\n/).map((line) => line.trim()))
-      // "1609,-" → "1609"
-      ?.replace(/,-$/, '') ?? priceText;
-    // Symbols with a dot ("лв.", "د.إ", "Bs.") leave a stray separator at either end: "1299,00." / ".12.999,00"
-    const compact = priceLine.replace(/[^\d.,]/g, '').replace(/^[.,]+|[.,]+$/g, '');
-    if (/^\d{1,3}(\.\d{3})+$/.test(compact)) {
-      return Number(compact.replace(/\./g, ''));
-    }
-    // "27 499,00" → "27499,00" after spaces are dropped
-    if (/^\d+,\d{1,2}$/.test(compact)) {
-      return Number(compact.replace(',', '.'));
-    }
-    if (/^\d{1,3}(\.\d{3})+,\d{1,2}$/.test(compact)) {
-      return Number(compact.replace(/\./g, '').replace(',', '.'));
-    }
-    return parsePriceToNumber(priceLine);
-  }
 
   private checkResult(pass: boolean): string {
     return pass ? '[ PASS ]' : '[ FAIL ]';

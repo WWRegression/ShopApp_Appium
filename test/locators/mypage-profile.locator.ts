@@ -74,7 +74,7 @@ export class MypageProfileLocator {
   }
 
   get saveAddressButton() {
-    return $('button[data-an-la^="address:"][data-an-la$=":save"], button[data-an-la^="addresses:"][data-an-la$=":save"]');
+    return $('button[data-an-la^="address:"][data-an-la$=":save"], button[data-an-la^="addresses:"][data-an-la$=":save"], button[type="submit"][data-an-la^="address:"]:not([data-an-la="address:add"])');
   }
 
   get editAddressButton() {
