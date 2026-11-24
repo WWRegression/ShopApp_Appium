@@ -58,6 +58,28 @@ export type PfCardQuery =
   | { mode: 'exact'; product: string; exclusiveOnly?: boolean }
   | { mode: 'watch'; device: string; connectivity?: string; caseSize?: string };
 
+/**
+ * Arabic spelling of keyword words on SA / AE_AR PF cards (after normalizeArabic: alef forms unified, no diacritics).
+ * Seen on device: fold, ultra (SA "جالاكسي زد فولد8 ألترا" / "إلترا"), a (SA "جالاكسي إيه 08"), s (SA "إس 26" / "اس 25"),
+ * edge (SA "اس 25 ادج"), flip. The rest are the usual spellings, not yet seen.
+ */
+const PF_ARABIC_WORDS: Record<string, string> = {
+  fold: 'فولد',
+  ultra: 'الترا',
+  a: 'ايه',
+  flip: 'فليب',
+  s: 'اس',
+  tab: 'تاب',
+  watch: 'ووتش|واتش',
+  buds: 'بادز',
+  ring: 'رينج|رينغ',
+  pro: 'برو',
+  plus: 'بلس',
+  edge: 'ادج|ايدج',
+  classic: 'كلاسيك',
+  book: 'بوك',
+};
+
 /** Cards `first` skips with exclude: bundles / out of stock / multi-device cards, US Re-Newed (opens a PD), and the US Zip Code bar that can match while PF loads. */
 const PF_FIRST_EXCLUDE_KEYWORDS = [
   'set',
@@ -1064,12 +1086,50 @@ export class PfPage extends BasePage {
 
   private checkSearchKeywords(products: PfProduct[], keywords: string[]): { label: string; pass: boolean }[] {
     const normalizedKeywords = keywords.map((keyword) => normalizeText(keyword));
-    const unmatched = products.filter((product) => !normalizedKeywords.some((keyword) => normalizeText(product.name).includes(keyword)));
+    const matches = (name: string, keyword: string) => this.matchesSearchKeyword(name, keyword);
+    const unmatched = products.filter((product) => !normalizedKeywords.some((keyword) => matches(product.name, keyword)));
     products.forEach((product, index) => {
-      const matched = normalizedKeywords.find((keyword) => normalizeText(product.name).includes(keyword));
+      const matched = normalizedKeywords.find((keyword) => matches(product.name, keyword));
       console.log(`${this.checkResult(Boolean(matched))} [checkSearchKeywords] [${index}] name="${product.name}" matched="${matched ?? ''}"`);
     });
     return unmatched.map((product) => ({ label: `Keyword not found in PF card: ${product.name}`, pass: false }));
+  }
+
+  /**
+   * Every model token of the keyword must be in the card name; "galaxy" and the series letter "z" are not required.
+   * "Galaxy Z Fold8 Ultra" → fold8 + ultra, "Galaxy Z Flip8" → flip8, "Galaxy S26 Ultra" → s26 + ultra.
+   * A token also matches its Arabic spelling (SA/AE_AR cards): "جالاكسي زد فولد8 ألترا", "جالاكسي إيه 08".
+   * An Arabic keyword ("جالاكسي إس") works the same way: "جالاكسي"/"زد" are not required, "إس" matches "اس" or English "s".
+   */
+  private matchesSearchKeyword(name: string, keyword: string): boolean {
+    const text = this.normalizeArabic(normalizeText(name));
+    const normalizedKeyword = this.normalizeArabic(keyword);
+    const tokens = normalizedKeyword.split(' ').filter((token) => token && !['galaxy', 'z', 'جالاكسي', 'زد'].includes(token));
+    if (!tokens.length) return text.includes(normalizedKeyword);
+    return tokens.every((token) => {
+      // Model tokens ("s", "s26", "fold8", "a08") start a word, and a lone letter is not followed by another letter, so "s"
+      // does not match inside "classic". A partial model number matches (SEARCH_07 "S2" → "S26").
+      // Plain words stay a contains check: "watch" in "smartwatch", "手表" in "三星手表", "ساعة" in "الساعة", "reloj" in "relojes".
+      const escaped = token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const isModel = /^[a-z]\d*\+?$|^[a-z]+\d+\+?$/.test(token);
+      const found = isModel
+        ? new RegExp(`(?<![\\p{L}\\d])${escaped}${/^[a-z]$/.test(token) ? '(?!\\p{L})' : ''}`, 'u').test(text)
+        : text.includes(token);
+      if (found) return true;
+      // Arabic keyword word → its English word on an English card: "اس" → "s" in "galaxy s25"
+      const english = Object.keys(PF_ARABIC_WORDS).find((word) => PF_ARABIC_WORDS[word].split('|').includes(token));
+      if (english) return new RegExp(`\\b${english}(?![a-z])`).test(text);
+      const [, letters, digits, plus] = token.match(/^([a-z]*)(\d*)(\+?)$/) ?? [];
+      const arabic = letters !== undefined ? PF_ARABIC_WORDS[letters] : undefined;
+      if (!arabic || (!letters && !digits)) return false;
+      // "fold8" → "فولد8" / "فولد 8", "s26+" → "إس 26+", "s2" → "إس 26"
+      return new RegExp(`(?:${arabic})${digits ? `\\s?${digits}` : ''}${plus ? '\\d*\\+' : ''}`).test(text);
+    });
+  }
+
+  /** Unifies alef forms and drops diacritics/tatweel, so "ألترا" and "الترا" compare equal. */
+  private normalizeArabic(text: string): string {
+    return text.replace(/[أإآٱ]/g, 'ا').replace(/[ً-ٰٟـ]/g, '');
   }
 
   private checkFilter(products: PfProduct[], filter: Omit<PfFilterChoice, 'count'>): { label: string; pass: boolean }[] {

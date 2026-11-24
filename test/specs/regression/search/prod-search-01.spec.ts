@@ -12,7 +12,7 @@ describe('PROD_SEARCH_01', () => {
   it('keyword search and save/delete search history', async function () {
     await runOrSkip.call(this, 'PROD_SEARCH_01', async () => {
       const keyword = 'Galaxy S26';
-      const matches = ['Galaxy S26', 'S26','إس 26'];
+      const matches = ['Galaxy S26', 'S26'];
 
       await shopPage.prepareShopPage();
       await searchPage.openSearch();
