@@ -81,9 +81,12 @@ export class HomePage extends BasePage {
     await this.selectSetupOption(this.locator.setupAEMP1Option, 'AEM = P1');
     await this.selectSetupOption(this.locator.setupWebviewYesOption, 'Webview Debugging = Yes');
 
-    const applyButton = this.locator.setupApplyButton;
-    await scrollUntilVisible(applyButton, 15);
-    await markFailedAndStop(() => clickElement(applyButton, { timeout: 5000 }), '[configureUniversalBuild] Apply button not found');
+    // Apply is at the very bottom: quick adb swipes without the idle wait, stopping once it is shown or at the bottom
+    await quickSwipeUntilVisible(this.locator.setupApplyButton);
+    await markFailedAndStop(
+      () => clickElement(this.locator.setupApplyButton, { timeout: 5000 }),
+      '[configureUniversalBuild] Apply button not found'
+    );
     
     await this.waitForAppLoaded(30000);
   }

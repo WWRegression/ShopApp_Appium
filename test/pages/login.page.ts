@@ -390,8 +390,11 @@ export class LoginPage extends BasePage {
 
   /** Post-SSO: Check all, Scroll down if any, Agree, Cancel if any. */
   private async finishSsoLogin(tag: string): Promise<void> {
+    if (await clickIfDisplayed(this.locator.ssoTermsScrollDownButton, 5000)) {
+      console.log(`[${tag}] terms: Scroll down tapped`);
+    }
     const checkbox = this.locator.ssoAllAgreeCheckbox;
-    if (await waitForDisplayedOrFalse(checkbox,{ timeout: 10000 })) {
+    if (await waitForDisplayedOrFalse(checkbox,{ timeout: 5000 })) {
       if ((await checkbox.getAttribute('checked').catch(() => 'true')) !== 'true') {
         await checkbox.click().catch(() => undefined);
         console.log(`[${tag}] terms: all agree checked`);
