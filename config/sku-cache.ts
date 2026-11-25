@@ -5,12 +5,20 @@ import { getRunConfig } from './run.config';
 /** Product family used by search/SKU resolution and the local cache. */
 export type ProductType = 'IM' | 'VD' | 'HA';
 
-/** IM includes color/name/storage; VD/HA only need a sku. */
+/** IM includes color/name/storage; VD/HA only need a sku. Service flags come from CALL_API. */
 export interface ResolvedProduct {
   sku: string;
   color?: string;
   name?: string;
   storage?: string;
+  /** Mapped from API scPlus / insurance. */
+  scp?: boolean;
+  tradeIn?: boolean;
+  tradeUp?: boolean;
+  sim?: boolean;
+  eup?: boolean;
+  /** VD/HA AEM warranty add-on (related-products API). */
+  warranty?: boolean;
 }
 
 export type ResolvedSkuCache = Partial<Record<ProductType, ResolvedProduct>>;
@@ -57,4 +65,31 @@ export function writeResolvedSkuEntry(siteCode: string, type: ProductType, produ
   const filePath = cacheFilePath(siteCode);
   const current = readCacheFile(filePath);
   writeCacheFile(filePath, { ...current, [type]: product });
+}
+
+/** Cache service flag → product types that usually carry it. */
+export type ResolvedServiceFlag = keyof Pick<
+  ResolvedProduct,
+  'scp' | 'tradeIn' | 'tradeUp' | 'sim' | 'eup' | 'warranty'
+>;
+
+const SERVICE_TYPE_ORDER: Record<ResolvedServiceFlag, ProductType[]> = {
+  scp: ['IM'],
+  tradeIn: ['IM'],
+  sim: ['IM'],
+  eup: ['IM'],
+  tradeUp: ['VD', 'HA'],
+  warranty: ['VD', 'HA'],
+};
+
+/** First cached sku whose CALL_API flag for `service` is true (e.g. tradeUp prefers VD then HA). */
+export function getSkuWithService(siteCode: string, service: ResolvedServiceFlag): string | undefined {
+  const cache = getResolvedSkuCache(siteCode);
+  for (const type of SERVICE_TYPE_ORDER[service]) {
+    const product = cache[type];
+    if (product?.sku && product[service] === true) {
+      return product.sku;
+    }
+  }
+  return undefined;
 }

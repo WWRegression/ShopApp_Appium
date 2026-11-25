@@ -4,9 +4,11 @@ import { AppEnvironment, getRunConfig } from '../../config/run.config';
 import { LoadedSite, SiteFeatureName } from '../../config/site';
 import {
   getResolvedSkuCache,
+  getSkuWithService,
   writeResolvedSkuEntry,
   type ProductType,
   type ResolvedProduct,
+  type ResolvedServiceFlag,
 } from '../../config/sku-cache';
 import { testCaseCatalog } from '../../config/test-case.catalog';
 import { switchToNative, switchToWebView, getCurrentWindowUrl } from './context.helper';
@@ -14,9 +16,9 @@ import { markFailed } from './report.helper';
 
 /** Samsung shop API calls: product/sku resolution (Node-side) + cart/address ops (WebView, needs session cookies). */
 
-export type { ProductType, ResolvedProduct };
+export type { ProductType, ResolvedProduct, ResolvedServiceFlag };
 export type { ResolvedSkuCache } from '../../config/sku-cache';
-export { getResolvedSkuCache, writeResolvedSkuEntry };
+export { getResolvedSkuCache, getSkuWithService, writeResolvedSkuEntry };
 
 // === 1) Per-type config ===
 
@@ -41,7 +43,7 @@ const SEARCH_COUNT_BY_TYPE: Record<ProductType, { topN: number; perFamily: numbe
 const SERVICE_FEATURES_BY_TYPE: Record<ProductType, SiteFeatureName[]> = {
   IM: ['tradeIn', 'scPlus', 'sim', 'eup'],
   VD: ['tradeUp'],
-  HA: [],
+  HA: ['tradeUp'],
 };
 
 const SEARCH_API_BASE = 'https://searchapi.samsung.com/v6/front/b2c/product/';
@@ -238,20 +240,20 @@ async function fetchSkuStatus(site: LoadedSite, sku: string): Promise<SkuStatus>
 }
 
 /** Prefers the current sku (ordered first by caller) if still valid; else the first in-stock candidate with the right services. */
-async function findValidSku(site: LoadedSite, type: ProductType, skuList: string[]): Promise<string | undefined> {
+async function findValidSku(site: LoadedSite, type: ProductType, skuList: string[]): Promise<SkuStatus | undefined> {
   const expected = getExpectedServices(site, type);
   const threshold = STOCK_THRESHOLD_BY_TYPE[type];
   const candidates = await Promise.all(skuList.map((sku) => fetchSkuStatus(site, sku).catch(() => null)));
 
-  let fallback: string | undefined;
+  let fallback: SkuStatus | undefined;
   for (const candidate of candidates) {
     if (!candidate) continue;
     if (candidate.stockLevel < threshold || candidate.salesStatus === 'ARCHIVED') continue;
-    if (!fallback) fallback = candidate.sku;
+    if (!fallback) fallback = candidate;
 
     if (type === 'IM') {
       if (expected.every((service) => candidate.services.has(service))) {
-        return candidate.sku;
+        return candidate;
       }
       continue;
     }
@@ -259,10 +261,29 @@ async function findValidSku(site: LoadedSite, type: ProductType, skuList: string
     const hasExpectedService = expected.length === 0 || expected.some((s) => candidate.services.has(s));
     if (!hasExpectedService) continue;
     if (await hasNoWarrantyAddOn(site, type, candidate.sku)) {
-      return candidate.sku;
+      return candidate;
     }
   }
   return fallback;
+}
+
+function toServiceFlags(
+  type: ProductType,
+  services: Set<SiteFeatureName>,
+  warranty?: boolean
+): Pick<ResolvedProduct, 'scp' | 'tradeIn' | 'tradeUp' | 'sim' | 'eup' | 'warranty'> {
+  if (type === 'IM') {
+    return {
+      scp: services.has('scPlus'),
+      tradeIn: services.has('tradeIn'),
+      sim: services.has('sim'),
+      eup: services.has('eup'),
+    };
+  }
+  return {
+    tradeUp: services.has('tradeUp'),
+    warranty: Boolean(warranty),
+  };
 }
 
 // === 4) IM detail lookup (color/name/storage) ===
@@ -328,10 +349,17 @@ export async function resolveProduct(site: LoadedSite, type: ProductType): Promi
   }
   const skuList = current ? [current, ...candidateSkus] : candidateSkus;
 
-  const validSku = await findValidSku(site, type, skuList);
-  if (!validSku) return undefined;
+  const status = await findValidSku(site, type, skuList);
+  if (!status) return undefined;
 
-  return type === 'IM' ? fetchImInfo(site, validSku) : { sku: validSku };
+  const warranty =
+    type === 'VD' || type === 'HA' ? !(await hasNoWarrantyAddOn(site, type, status.sku)) : undefined;
+  const flags = toServiceFlags(type, status.services, warranty);
+
+  if (type === 'IM') {
+    return { ...(await fetchImInfo(site, status.sku)), ...flags };
+  }
+  return { sku: status.sku, ...flags };
 }
 
 /** JP only ever searches IM. */
