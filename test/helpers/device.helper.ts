@@ -187,9 +187,11 @@ export function getGoogleAccountEmail(): string {
   );
 }
 
-/** Current device account whose email contains the domain (non-Gmail login/logout). */
-export function getAccountEmail(domain = 'proton.me'): string {
-  return findDeviceAccountEmail((email) => email.includes(domain));
+/** Device account email for non-Gmail login/logout (proton.me or outlook.com). */
+export function getAccountEmail(): string {
+  return findDeviceAccountEmail(
+    (email) => email.includes('proton.me') || email.includes('outlook.com')
+  );
 }
 
 /**
