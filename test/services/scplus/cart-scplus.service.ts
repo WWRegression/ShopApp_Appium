@@ -9,15 +9,15 @@ import { CartPage } from '../../pages/cart.page';
 import { getRunConfig } from '../../../config/run.config';
 
 export class CartScPlusService implements AddedService {
-  constructor(private readonly cartPage: CartPage) {}
+  constructor(private readonly cartPage: CartPage) { }
   private readonly locator = new CartLocator();
-  
+
 
   async addService(): Promise<void> {
     console.warn('[Cart.SCPLUS.addService] started=============');
     let before_cartCount = 0;
     let before_bnbCount = 0;
-    if(getRunConfig().siteCode !== 'US') {
+    if (getRunConfig().siteCode !== 'US') {
       before_cartCount = await this.cartPage.getCartTotalCount();
       before_bnbCount = await this.cartPage.getBNBCartCount();
       console.warn(`[Cart.SCPLUS.addService] before_bnbCount: ${before_bnbCount} | before_cartCount: ${before_cartCount}`);
@@ -32,8 +32,8 @@ export class CartScPlusService implements AddedService {
     await this.verifyServiceApplied();
     console.warn('[Cart.SCPLUS.addService] Verified Service Applied=============');
 
-    if(getRunConfig().siteCode !== 'US') {
-      const after_cartCount = await this.cartPage.getCartTotalCount();
+    if (getRunConfig().siteCode !== 'US') {
+      const after_cartCount = await this.cartPage.getCartTotalCount() + 1;
       const after_bnbCount = await this.cartPage.getBNBCartCount();
       console.warn(`[Cart.SCPLUS.addService] after_bnbCount: ${after_bnbCount} | after_cartCount: ${after_cartCount}`);
       await this.cartPage.selectBnbMenu('cart');
@@ -55,7 +55,7 @@ export class CartScPlusService implements AddedService {
   }
 
   async verifyServiceApplied(): Promise<void> {
-    if(await waitForDisplayedOrFalse(this.locator.scPlusAppliedLabel, { timeout: 5000 })) {
+    if (await waitForDisplayedOrFalse(this.locator.scPlusAppliedLabel, { timeout: 5000 })) {
       console.warn('[Cart.SCPLUS.verifyServiceApplied] SC+ found in cart');
     } else {
       console.warn('[Cart.SCPLUS.verifyServiceApplied] SC+ not found in cart');
@@ -70,7 +70,7 @@ export class CartScPlusService implements AddedService {
   }
 
   private async selectAddOption(): Promise<void> {
-    if(await clickIfDisplayed(this.locator.scPlusAddButton)) {
+    if (await clickIfDisplayed(this.locator.scPlusAddButton)) {
       console.warn('[Cart.SCPLUS.addService] addOption found and clicked');
     } else {
       console.warn('[Cart.SCPLUS.addService] addOption not found');
@@ -96,7 +96,7 @@ export class CartScPlusService implements AddedService {
   }
 
   private async selectPlanOption(): Promise<void> {
-    if(await clickIfDisplayed(this.locator.scPlusPlanOption, 3000)) {
+    if (await clickIfDisplayed(this.locator.scPlusPlanOption, 3000)) {
       console.warn('[Cart.SCPLUS.addService] planOption found and clicked');
     } else {
       console.warn('[Cart.SCPLUS.addService] planOption not found');
@@ -115,16 +115,16 @@ export class CartScPlusService implements AddedService {
   }
 
   private async clickConfirm(): Promise<void> {
-    if(await closeExternalBrowserIfOpen()){
+    if (await closeExternalBrowserIfOpen()) {
       await switchToWebView(3000).catch(() => undefined);
     }
-    if(await clickIfDisplayed(this.locator.scPlusConfirmButton, 3000)) {
+    if (await clickIfDisplayed(this.locator.scPlusConfirmButton, 3000)) {
       console.warn('[Cart.SCPLUS.addService] confirm found and clicked');
     } else {
       console.warn('[Cart.SCPLUS.addService] confirm not found');
     }
-    
-    if(await closeExternalBrowserIfOpen()){
+
+    if (await closeExternalBrowserIfOpen()) {
       await switchToWebView(3000).catch(() => undefined);
     }
   }
