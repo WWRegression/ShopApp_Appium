@@ -420,21 +420,13 @@ export class CartPage extends BasePage {
     markFailed([{ label: 'item quantity', pass, detail: `expected ${expected}, actual ${actual || 'none'}` }], 'verifyItemQuantity');
   }
 
-  /** Records a failure when the BNB cart tab count differs from the cart's total item count, waiting up to 15s while both sides settle. */
+  /** Records a failure when the BNB cart tab count differs from the cart's total item count, waiting up to 15s for the tab to update. */
   async verifyCartIconMatchesCart(): Promise<void> {
     await this.prepareCartPage();
-    let cartCount = -1;
+    const cartCount = (await this.isCartEmpty()) ? 0 : await this.getCartTotalCount();
     let bnbCount = -1;
-
     const pass = await driver
-      .waitUntil(
-        async () => {
-          cartCount = (await this.isCartEmpty()) ? 0 : await this.getCartTotalCount();
-          bnbCount = await this.getBNBCartCount();
-          return cartCount === bnbCount;
-        },
-        { timeout: 15000, interval: 1000 }
-      )
+      .waitUntil(async () => (bnbCount = await this.getBNBCartCount()) === cartCount, { timeout: 15000, interval: 1000 })
       .then(() => true, () => false);
     console.log(`[verifyCartIconMatchesCart] expected cart icon=${cartCount} actual=${bnbCount} result=${pass ? 'PASS' : 'FAIL'}`);
     markFailed([{ label: 'cart icon count', pass, detail: `cart ${cartCount}, icon ${bnbCount}` }], 'verifyCartIconMatchesCart');
