@@ -10,7 +10,8 @@
     "mobile": "3057590516",
     "email": "wwautoguest@gmail.com",
     "documentType": "pasaporte",
-    "documentNumber": "1032456333"
+    "documentNumber": "1032456333",
+    "vatNumber": "123456789123456"
   },
   "shipping": {
     "address1": "Casa",

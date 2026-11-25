@@ -63,6 +63,7 @@ export interface Site {
     birthYear?: string;
     documentType?: string;
     documentNumber?: string;
+    vatNumber?: string;
   };
   shipping: {
     address1: string;

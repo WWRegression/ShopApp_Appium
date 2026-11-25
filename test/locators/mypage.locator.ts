@@ -911,6 +911,7 @@ export class MypageLocator {
         @content-desc = 'Nastavení' or
         @content-desc = 'Ayarlar' or
         @content-desc = 'Definições' or
+        @content-desc = 'Beállítások' or
         @content-desc = 'הגדרות'
       ]`
     );

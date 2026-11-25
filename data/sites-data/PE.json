@@ -10,7 +10,8 @@
     "mobile": "123456789",
     "email": "wwautoguest@gmail.com",
     "documentType": "Pasaporte",
-    "documentNumber": "123456789"
+    "documentNumber": "123456789",
+    "vatNumber": "123456789"
   },
   "shipping": {
     "address1": "1 King",
