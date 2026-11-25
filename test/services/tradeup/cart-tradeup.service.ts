@@ -2,7 +2,7 @@ import { CartLocator } from "../../locators/cart.locator";
 import { AddedService } from "../added-service.interface";
 import { assertElementDisplayed } from "../../helpers/validation.helper";
 import { parsePriceToNumber } from "../../helpers/data.helper";
-import { clickIfDisplayed, getInputValue, isDisplayedOrFalse, scrollAndJsClick, scrollAndWdioClick, setInputValue } from "../../helpers/element.helper";
+import { clickIfDisplayed, getInputValue, isDisplayedOrFalse, scrollAndJsClick, scrollAndWdioClick, setInputValue, waitForDisplayedOrFalse } from "../../helpers/element.helper";
 import { scrollElementToCenter } from "../../helpers/gesture.helper";
 import { switchToWebView } from "../../helpers/context.helper";
 
@@ -15,7 +15,7 @@ const VALIDATE_MS = 30000;
 const FILL_SETTLE_MS = 1500;
 
 /** Only the current step component is mounted. */
-type CartTradeUpStep = "selectDevice" | "checkCondition" | "applyDiscount";
+type CartTradeUpStep = "selectBrand" | "selectDevice" | "checkCondition" | "applyDiscount";
 type PanelKind = "ready" | "pending" | "answered";
 
 export class CartTradeUpService implements AddedService {
@@ -94,6 +94,9 @@ export class CartTradeUpService implements AddedService {
 
   private async runStep(step: CartTradeUpStep, postalCode?: string): Promise<void> {
     switch (step) {
+      case "selectBrand":
+        await this.selectBrand();
+        break;
       case "selectDevice":
         await this.fillPostalCode(postalCode);
         await this.selectDeviceOptions();
@@ -208,7 +211,7 @@ export class CartTradeUpService implements AddedService {
     return driver.waitUntil(() => this.isPopupOpen(), { timeout, interval: 300 }).then(() => true).catch(() => false);
   }
 
-  /** The mounted step. Tag prefix covers global, IN, UK, and CN (`app-step-one-cn`). */
+  /** The mounted step. Tag prefix covers global, IN, UK, CN, and AT trade-up. */
   private async currentActiveStep(): Promise<CartTradeUpStep | null> {
     const found = await driver.execute((popup) => {
       const root = document.querySelector(popup as string);
@@ -224,13 +227,21 @@ export class CartTradeUpService implements AddedService {
       while (node && node !== root) {
         const tag = node.tagName.toLowerCase();
         if (tag.startsWith("app-step-one")) return "selectDevice";
+        if (tag.startsWith("app-step-two-trade-up-at")) return "selectBrand";
+        if (tag.startsWith("app-step-three-trade-up-at")) return "selectDevice";
+        if (tag.startsWith("app-step-four-trade-up-at")) return "applyDiscount";
         if (tag.startsWith("app-step-two")) return "checkCondition";
         if (tag.startsWith("app-step-three")) return "applyDiscount";
         node = node.parentElement;
       }
       return "";
     }, this.locator.tradeUpPopup).catch(() => "");
-    if (found === "selectDevice" || found === "checkCondition" || found === "applyDiscount") {
+    if (
+      found === "selectDevice" ||
+      found === "selectBrand" ||
+      found === "checkCondition" ||
+      found === "applyDiscount"
+    ) {
       return found;
     }
     return null;
@@ -306,17 +317,43 @@ export class CartTradeUpService implements AddedService {
     console.warn("[Cart.TRADEUP] postal code accepted");
   }
 
+  /** Brand radios (e.g. AT HA) — wait until shown, then pick the first. No-op when this step is absent. */
+  private async selectBrand(): Promise<void> {
+    const brand = this.locator.tradeUpBrandOpt;
+    if (!(await waitForDisplayedOrFalse(brand, { timeout: 2000 }))) {
+      return;
+    }
+    await scrollAndWdioClick(brand);
+    console.warn("[Cart.TRADEUP.selectBrand] first brand radio clicked");
+  }
+
+  /** Device-type radios instead of dropdown — pick the first. False when absent or already selected. */
+  private async selectDeviceRadio(timeout: number): Promise<boolean> {
+    const radio = this.locator.deviceRadioOpt;
+    if (!(await waitForDisplayedOrFalse(radio, { timeout: timeout || WAIT_MS }))) {
+      return false;
+    }
+    const cls = ((await radio.getAttribute("class").catch(() => "")) ?? "");
+    if (cls.includes("mat-mdc-radio-checked")) {
+      return false;
+    }
+    await scrollAndWdioClick(radio);
+    console.warn("[Cart.TRADEUP.selectDeviceOptions] device radio clicked");
+    return true;
+  }
+
   /** Re-read each pass. The next list is filled only after the previous pick. */
   private async selectDeviceOptions(): Promise<void> {
     const picked: string[] = [];
     for (let pass = 1; pass <= 8; pass++) {
-      const panel = await this.nextOpenDropdown(pass === 1 ? 0 : WAIT_MS);
+      const wait = pass === 1 ? 0 : WAIT_MS;
+      const panel = await this.nextOpenDropdown(wait);
       if (panel) {
         const label = await this.chooseFirstOption(panel);
         console.warn(`[Cart.TRADEUP.selectDeviceOptions] dropdown ${pass}: "${label || "-"}"`);
         continue;
       }
-      const option = await this.nextProductOption(picked, pass === 1 ? 0 : WAIT_MS);
+      const option = await this.nextProductOption(picked, wait);
       if (option) {
         const label = ((await option.$(".sc-select-b-c").getText().catch(() => "")) ?? "").replace(/\s+/g, " ").trim();
         await scrollAndWdioClick(option);
@@ -326,12 +363,16 @@ export class CartTradeUpService implements AddedService {
         console.warn(`[Cart.TRADEUP.selectDeviceOptions] product ${pass}: "${label || "-"}"`);
         continue;
       }
-      const select = await this.nextMatSelect(pass === 1 ? 0 : WAIT_MS);
-      if (!select) {
-        break;
+      if (await this.selectDeviceRadio(2000)) {
+        continue;
       }
-      const label = await this.chooseFirstMatOption(select);
-      console.warn(`[Cart.TRADEUP.selectDeviceOptions] select ${pass}: "${label || "-"}"`);
+      const select = await this.nextMatSelect(wait);
+      if (select) {
+        const label = await this.chooseFirstMatOption(select);
+        console.warn(`[Cart.TRADEUP.selectDeviceOptions] select ${pass}: "${label || "-"}"`);
+        continue;
+      }
+      break;
     }
   }
 

@@ -607,10 +607,10 @@ export class CartTradeInPopupService {
         const host = input.closest('mat-radio-button, mat-checkbox, label');
         return Boolean(
           host?.classList.contains('active') ||
-            host?.classList.contains('mat-mdc-radio-checked') ||
-            host?.classList.contains('mat-radio-checked') ||
-            host?.classList.contains('mat-mdc-checkbox-checked') ||
-            host?.classList.contains('mat-checkbox-checked')
+          host?.classList.contains('mat-mdc-radio-checked') ||
+          host?.classList.contains('mat-radio-checked') ||
+          host?.classList.contains('mat-mdc-checkbox-checked') ||
+          host?.classList.contains('mat-checkbox-checked')
         );
       }, radio)
       .catch(() => false);

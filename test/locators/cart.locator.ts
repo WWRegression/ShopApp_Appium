@@ -34,7 +34,7 @@ export class CartLocator {
   get emptyCartLoginButton() {
     return $('button[data-an-la="empty cart:sign in"]');
   }
-  
+
   /** Cart total count section */
   get cartTotalCountSection() {
     return $('.item-counter-container p.item-count');
@@ -127,7 +127,7 @@ export class CartLocator {
   quantityDecreaseButton(sku: string) {
     return $(
       [
-        `.cart-item[data-modelcode="${sku}"] button.decrement_focus:not([disabled])`        
+        `.cart-item[data-modelcode="${sku}"] button.decrement_focus:not([disabled])`
       ].join(', ')
     );
   }
@@ -301,7 +301,7 @@ export class CartLocator {
 
   /** TRADE-UP -------------------------------------------------------------- */
   get tradeUpAddButton() {
-    return $('[data-an-la*="trade-up"][data-an-la*="add"], button[data-an-la="add service:trade-in"]');
+    return $('[data-an-la*="trade-up"][data-an-la*="add"], button[data-an-la="add service:trade-in"], [data-an-la*="add service:tradein"]');
   }
 
   /** Shown trade-up/trade-in popup. The dialog class contains `trade-up-steps` or `trade-in-steps`. */
@@ -372,7 +372,7 @@ export class CartLocator {
   get tradeUpRemoveButton() {
     return $(
       [
-        ':is(div[data-modelcode="TRADE-UP"], [data-modelcode="TRADE-IN"]) button[data-an-la*="remove"][data-an-la*="item"]',        
+        ':is(div[data-modelcode="TRADE-UP"], [data-modelcode="TRADE-IN"]) button[data-an-la*="remove"][data-an-la*="item"]',
       ].join(', ')
     );
   }
@@ -380,6 +380,15 @@ export class CartLocator {
   get tradeUpPriceLabel() {
     return $(':is(div[data-modelcode="TRADE-UP"], [data-modelcode="TRADE-IN"]) :is(.service-item__actions div.action-text, .trade-in-total-price), span[class*="trade-in__item-discount"]');
   }
+
+  get tradeUpBrandOpt() {
+    return $(`${this.tradeUpPopup} mat-radio-button`);
+  }
+
+  get deviceRadioOpt() {
+    return $(`${this.tradeUpPopup} mat-radio-button`);
+  }
+
   /**TRADE-UP END -------------------------------------------------------------- */
 
   /** SIM -------------------------------------------------------------- */

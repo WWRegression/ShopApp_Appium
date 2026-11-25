@@ -113,6 +113,7 @@ export class CartTradeInPopupLocator {
         `${this.popup} input[placeholder*="imei"]`,
         `${this.popup} input[matinput][maxlength="15"][required]`,
         `${this.popup} input[matinput][maxlength="16"][required]`,
+        `${this.popup} input[placeholder*="IIEM"]`
       ].join(', ')
     );
   }
