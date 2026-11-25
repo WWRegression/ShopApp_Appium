@@ -38,7 +38,7 @@
     "myOrders": true,
     "myRepairs": true,
     "myReferrals": false,
-    "myQRCode": false,
+    "myQRCode": true,
     "inbox": true,
     "mySmartThings": false,
     "orderSupport": false,

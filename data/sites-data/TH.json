@@ -53,7 +53,7 @@
   },
   "shopMenuList": {
     "studentStore": true,
-    "corporateStore": false,
+    "corporateStore": true,
     "inStoreMode": true,
     "samsungPlus": false,
     "samsungCarePlus": false,

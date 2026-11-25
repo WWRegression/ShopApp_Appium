@@ -48,7 +48,7 @@
     "orderSupport": false,
     "myAddresses": false,
     "support": true,
-    "policy": false,
+    "policy": true,
     "smartThings": false,
     "settings": true,
     "accountManagement": true,

@@ -52,13 +52,13 @@
     "localKeyword": "スマートウォッチ"
   },
   "shopMenuList": {
-    "studentStore": false,
+    "studentStore": true,
     "corporateStore": false,
     "inStoreMode": false,
     "samsungPlus": false,
     "samsungCarePlus": false,
     "samsungLive": false,
-    "moreSamsungApps": false,
-    "customerSupport": false
+    "moreSamsungApps": true,
+    "customerSupport": true
   }
 }

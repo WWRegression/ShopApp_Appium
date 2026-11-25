@@ -60,13 +60,14 @@
     "logout": true
   },
   "shopMenuList": {
-    "studentStore": true,
+    "studentStore": false,
     "corporateStore": false,
     "inStoreMode": false,
     "samsungPlus": false,
     "samsungCarePlus": false,
     "samsungLive": false,
     "moreSamsungApps": true,
-    "customerSupport": true
+    "customerSupport": true,
+    "offer": true
   }
 }

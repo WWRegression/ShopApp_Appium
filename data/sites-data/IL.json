@@ -56,7 +56,7 @@
     "samsungPlus": false,
     "samsungCarePlus": false,
     "samsungLive": false,
-    "moreSamsungApps": false,
+    "moreSamsungApps": true,
     "customerSupport": true
   }
 }
