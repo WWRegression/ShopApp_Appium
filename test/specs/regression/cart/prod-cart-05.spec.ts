@@ -1,7 +1,7 @@
 import { runOrSkip } from '../../../helpers/tc-filter.helper';
 import { CartPage } from '../../../pages/cart.page';
 import { CheckoutPage } from '../../../pages/checkout.page';
-import { addToCart } from '../../../helpers/api.helper';
+import { addToCart, getSkuWithService } from '../../../helpers/api.helper';
 
 describe('PROD_CART_05', () => {
   const cartPage = new CartPage();
@@ -9,12 +9,13 @@ describe('PROD_CART_05', () => {
 
   it('add Trade-Up on cart and go to payment', async function () {
     await runOrSkip.call(this, 'PROD_CART_05', async (site) => {
-      const vdSku = site.product.vdSku ?? '';
+      const sku = getSkuWithService(site.siteCode, 'tradeUp')!;
+
       await cartPage.clearCart();
-      await addToCart(vdSku);
+      await addToCart(sku);
 
       await cartPage.prepareCartPage();
-      await cartPage.verifySku(vdSku);
+      await cartPage.verifySku(sku);
       if (['AE', 'AE_AR', 'VN'].includes(site.siteCode)) {
         await cartPage.tradeIn.addService(site.tradeIn);
       } else {
