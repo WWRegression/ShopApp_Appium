@@ -1161,6 +1161,7 @@ export class MypageLocator {
         ${desc} = 'متجر الطالب' or
         ${desc} = 'ร้านค้าสำหรับนักเรียน-นักศึกษา' or
         contains(@content-desc, 'Eğitim İndirim Programı mağazası') or
+        contains(@content-desc, 'Samsung Education  EPP Store') or
         contains(@content-desc, 'Cửa hàng Giáo dục')
       ]`
     );
@@ -1179,7 +1180,11 @@ export class MypageLocator {
         ${desc} = 'samsung 合作夥伴商店' or
         ${desc} = 'samsung partnership store' or
         ${desc} = 'samsung ksa corporate' or
+        ${desc} = 'corporate epp' or
+        ${desc} = 'corporate' or
+        ${desc} = 'ร้านค้าสำหรับพนักงานบริษัทคู่ค้าซัมซุง' or
         contains(@content-desc, 'İş ortaklarına özel mağaza') or
+        contains(@content-desc, 'Samsung Government EPP Store') or
         contains(@content-desc, 'Ưu đãi Doanh nghiệp')
       ]`
     );

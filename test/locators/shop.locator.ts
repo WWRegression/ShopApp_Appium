@@ -456,15 +456,15 @@ export class ShopLocator {
 
   get studentStorePage() {
     return $(
-      `${HEADER_REGION_XPATH}/android.view.View[
-        @content-desc = 'Education Offers' or
-        @content-desc = 'Student Store' or 
-        @content-desc = 'Student store' or 
-        @content-desc = 'Samsung Education Shop' or
-        @content-desc = 'Samsung Student Store' or
-        @content-desc = 'Promotion' or
-        @content-desc = 'Sklep Samsung dla Edukacji' or
-        @content-desc = '教育優惠7折起'
+      `//android.widget.Button[
+        contains(@content-desc, 'Education Offers') or
+        contains(@content-desc, 'Student Store') or
+        contains(@content-desc, 'Student store') or
+        contains(@content-desc, 'Samsung Education Shop') or
+        contains(@content-desc, 'Samsung Student Store') or
+        contains(@content-desc, 'Promotion') or
+        contains(@content-desc, 'Sklep Samsung dla Edukacji') or
+        contains(@content-desc, '教育優惠7折起')
       ]
       |
       //android.view.View[
@@ -484,29 +484,34 @@ export class ShopLocator {
         @content-desc = 'Confirma o teu email de estudante' or
         @content-desc = 'Xác nhận email của bạn'
       ] |
-      //android.widget.Button[@content-desc = 'Samsung\n教育優惠7折起'] |
-      //android.widget.Button[@content-desc = 'Samsung\nSamsung Education Shop'] |
-      //android.widget.TextView[contains(@text, "Eğitim İndirim Programı’na kaydolmak")]`
+      //android.widget.TextView[
+        contains(@text, 'Eğitim İndirim Programı’na kaydolmak') or
+        @text = 'Sign in to IDMe'
+      ]`
     );
   }
 
   get corporateStorePage() {
     return $(
-      `${HEADER_REGION_XPATH}/android.view.View[
-        @content-desc='Corporate Store' or
-        @content-desc='Corporate offer' or 
-        @content-desc='Samsung Corporate Shop' or
-        @content-desc='İş Ortaklarına Özel Mağaza'
+      `//android.widget.Button[
+        contains(@content-desc, 'Corporate Store') or
+        contains(@content-desc, 'Corporate offer') or
+        contains(@content-desc, 'Samsung Corporate Shop') or
+        contains(@content-desc, 'İş Ortaklarına Özel Mağaza')
       ] 
       |
-      //android.view.View[
-        @content-desc = 'GOVLoginEDU' or
-        @content-desc = 'Potencia tu trabajo con Samsung' or
-        @content-desc = '驗證您的企業電郵' or
-        @content-desc='Xác nhận email của bạn'
+      //android.widget.TextView[
+        @text = '歡迎來到 Samsung 合作伙伴商店' or
+        @text = 'Welcome to Samsung Enterprise Partnership Store' or
+        @text = 'Sign in to IDMe'
       ]
       |
-      //android.widget.Button[@content-desc = 'Samsung\nSamsung Corporate Shop']`
+      //android.view.View[
+        @content-desc = 'eppsme MKV' or
+        @content-desc = 'Partner EPP MKV' or
+        @content-desc = 'ยืนยันอีเมลพนักงาน' or
+        @content-desc='Xác nhận email của bạn'
+      ]`
     );
   }
 
