@@ -113,7 +113,7 @@ export class SearchLocator {
 
   /** Locale section title that wraps the popular/trending/recommended keyword chips. */
   private get popularSearchesHeading() {
-    const headings = [
+    const titles = [
       'Popular Searches',
       'Trending Searches',
       'Oblíbená vyhledávání',
@@ -138,48 +138,41 @@ export class SearchLocator {
       'Tìm kiếm phổ biến',
       '热门搜索',
     ]
-      .map((heading) => `@content-desc='${heading}'`)
-      .join(' or ');
-    return `//android.view.View[${headings}]`;
+    const conditions = titles.map((titles) => `@content-desc='${titles}'`).join(' or ');
+    return `//android.view.View[${conditions}]`;
   }
 
-  /** Clickable rows under Suggested Searches. Related products is not clickable. */
+  /** "Suggested Searches" section title (locale text). English: contains "suggested". */
+  get suggestedSearchesArea() {
+    const titles = [
+      'Suggested',
+      '推荐',
+      '建議',
+      '推薦',
+      'Vorgeschlagene',
+      'suggérées',
+      'sugeridas',
+      'Doporučená',
+      'recomendadas',
+      'Javasolt',
+      'Saran',
+      'suggerite',
+      'Voorgestelde',
+      'Önerilen',
+      'được đề xuất',
+      'Föreslagna',
+      'מוצעים',
+      'おすすめ',
+      'Sugerowane',
+      'ابحث عن',
+    ];
+    const conditions = titles.map((title) => `contains(@content-desc,'${title}')`).join(' or ');
+    return $(`//android.view.View[${conditions}]`);
+  }
+
+  /** Suggested Searches rows: clickable View with a two-line desc "<term>\n<in category>". */
   get suggestedCategories() {
-    return $$(`(${this.suggestedSearchHeading})/following-sibling::android.view.View[@content-desc != '' and @clickable='true']`);
-  }
-
-  private get suggestedSearchHeading() {
-    return this.suggestionHeading([
-      ['推荐搜索'],
-      ['عن', 'ابحث'],
-      ['Suggested', 'searches'],
-      ['Vorgeschlagene', 'Suchanfragen'],
-      ['Recherches', 'suggérées'],
-      ['Búsquedas', 'sugeridas'],
-      ['Doporučená', 'vyhledávání'],
-      ['Búsquedas', 'recomendadas'],
-      ['Javasolt', 'keresések'],
-      ['Saran', 'Pencarian'],
-      ['Ricerche', 'suggerite'],
-      ['Voorgestelde', 'zoekopdrachten'],
-      ['Önerilen', 'Aramalar'],
-      ['Tìm kiếm', 'được đề xuất'],
-      ['Föreslagna', 'sökningar'],
-      ['חיפושים', 'מוצעים'],
-      ['おすすめの', '検索結果'],
-      ['Sugerowane', 'wyszukiwania'],
-      ['Pesquisas', 'sugeridas'],
-    ]);
-  }
-
-  /** One content-desc, or every part of a pair, on the suggestion heading. */
-  private suggestionHeading(labels: string[][]): string {
-    const clauses = labels.map((parts) =>
-      parts.length === 1
-        ? `@content-desc='${parts[0]}'`
-        : parts.map((part) => `contains(@content-desc, '${part}')`).join(' and ')
-    );
-    return `//android.view.View[${clauses.map((clause) => `(${clause})`).join(' or ')}]`;
+    return $$(`//android.view.View[@clickable='true' and contains(@content-desc, '\n')]`);
   }
 
   /** PF/search result card that mentions SKU or product name */

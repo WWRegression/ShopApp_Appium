@@ -12,7 +12,7 @@ export class PfLocator {
 
   /** Search result tab, e.g. "Products (10)", "Prodotti (10)". */
   get productCount() {
-    return $(`//android.view.View[${this.productCountLabel}] | //android.view.View[contains(@content-desc, 'Total')]`);
+    return $(`//android.view.View[${this.productCountLabel}] | //android.view.View[${this.totalCountLabel}]`);
   }
 
   private get productCountLabel() {
@@ -21,6 +21,13 @@ export class PfLocator {
       'Produkter', 'Produse', 'Termékek', 'Ürünler', 'Sản phẩm', 'สินค้า', 'Produk',
       '产品', '產品', '製品', 'المنتجات', 'מוצרים',
     ].map((label) => `starts-with(@content-desc, '${label} (')`).join(' or ');
+  }
+
+  private get totalCountLabel() {
+    return [
+      'Total', 'الإجمالي', 'Totale', '总计', 'Gesamt', 'Totaal', 'Razem', 'Totalt', 
+      'ทั้งหมด', 'Tổng', 'Celkem', 'Összesen', 'Toplam', '總計', '總共', '合計', 'תוצאות'
+    ].map((label) => `contains(@content-desc, '${label}')`).join(' or ');
   }
 
   pfCardTitle(card: WebdriverIO.Element) {

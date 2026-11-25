@@ -448,3 +448,62 @@ export function productNameMatches(expected: string | null | undefined, actual: 
   const b = (actual ?? '').replace(/\s+/g, '').toLowerCase();
   return Boolean(a) && Boolean(b) && (a.includes(b) || b.includes(a));
 }
+
+/**
+ * Arabic spelling of keyword words on SA / AE_AR PF cards and search suggestions (after normalizeArabic: alef forms unified, no diacritics).
+ * Seen on device: fold, ultra (SA "جالاكسي زد فولد8 ألترا" / "إلترا"), a (SA "جالاكسي إيه 08"), s (SA "إس 26" / "اس 25"),
+ * edge (SA "اس 25 ادج"), flip. The rest are the usual spellings, not yet seen.
+ */
+const ARABIC_KEYWORD_WORDS: Record<string, string> = {
+  fold: 'فولد',
+  ultra: 'الترا',
+  a: 'ايه',
+  flip: 'فليب',
+  s: 'اس',
+  tab: 'تاب',
+  watch: 'ووتش|واتش',
+  buds: 'بادز',
+  ring: 'رينج|رينغ',
+  pro: 'برو',
+  plus: 'بلس',
+  edge: 'ادج|ايدج',
+  classic: 'كلاسيك',
+  book: 'بوك',
+};
+
+/**
+ * True when the text (product name, suggestion, …) contains every word of the keyword; "galaxy" and the series letter "z" are not required.
+ * "Galaxy Z Fold8 Ultra" → fold8 + ultra, "Galaxy Z Flip8" → flip8, "Galaxy S26 Ultra" → s26 + ultra.
+ * A word also matches its Arabic spelling (SA/AE_AR): "جالاكسي زد فولد8 ألترا", "جالاكسي إيه 08", suggestion "اس 26".
+ * An Arabic keyword ("جالاكسي إس") works the same way: "جالاكسي"/"زد" are not required, "إس" matches "اس" or English "s".
+ */
+export function matchesKeyword(value: string, keyword: string): boolean {
+  const text = normalizeArabic(normalizeText(value));
+  const normalizedKeyword = normalizeArabic(normalizeText(keyword));
+  const tokens = normalizedKeyword.split(' ').filter((token) => token && !['galaxy', 'z', 'جالاكسي', 'زد'].includes(token));
+  if (!tokens.length) return text.includes(normalizedKeyword);
+  return tokens.every((token) => {
+    // Model tokens ("s", "s26", "fold8", "a08") start a word, and a lone letter is not followed by another letter, so "s"
+    // does not match inside "classic". A partial model number matches (SEARCH_07 "S2" → "S26").
+    // Plain words stay a contains check: "watch" in "smartwatch", "手表" in "三星手表", "ساعة" in "الساعة", "reloj" in "relojes".
+    const escaped = token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const isModel = /^[a-z]\d*\+?$|^[a-z]+\d+\+?$/.test(token);
+    const found = isModel
+      ? new RegExp(`(?<![\\p{L}\\d])${escaped}${/^[a-z]$/.test(token) ? '(?!\\p{L})' : ''}`, 'u').test(text)
+      : text.includes(token);
+    if (found) return true;
+    // Arabic keyword word → its English word on an English card: "اس" → "s" in "galaxy s25"
+    const english = Object.keys(ARABIC_KEYWORD_WORDS).find((word) => ARABIC_KEYWORD_WORDS[word].split('|').includes(token));
+    if (english) return new RegExp(`\\b${english}(?![a-z])`).test(text);
+    const [, letters, digits, plus] = token.match(/^([a-z]*)(\d*)(\+?)$/) ?? [];
+    const arabic = letters !== undefined ? ARABIC_KEYWORD_WORDS[letters] : undefined;
+    if (!arabic || (!letters && !digits)) return false;
+    // "fold8" → "فولد8" / "فولد 8", "s26+" → "إس 26+", "s2" → "إس 26"
+    return new RegExp(`(?:${arabic})${digits ? `\\s?${digits}` : ''}${plus ? '\\d*\\+' : ''}`).test(text);
+  });
+}
+
+/** Unifies alef forms and drops diacritics/tatweel, so "ألترا" and "الترا" compare equal. */
+function normalizeArabic(text: string): string {
+  return text.replace(/[أإآٱ]/g, 'ا').replace(/[ً-ٰٟـ]/g, '');
+}

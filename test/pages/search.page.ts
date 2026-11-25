@@ -2,7 +2,7 @@ import { BasePage } from './base.page';
 import { SearchLocator } from '../locators/search.locator';
 import { switchToNative, switchToWebView, switchToWindowByPage } from '../helpers/context.helper';
 import { clickElement, clickIfDisplayed, waitForDisplayedOrFalse } from '../helpers/element.helper';
-import { normalizeText } from '../helpers/data.helper';
+import { matchesKeyword, normalizeText } from '../helpers/data.helper';
 import { markFailed, markFailedAndStop } from '../helpers/report.helper';
 
 const KEYCODE_DEL = 67;
@@ -10,7 +10,7 @@ const KEYCODE_DEL = 67;
 const BLACKLIST_WORDS = ['google', 'apple', 'iphone', '@'];
 
 /** Category line under a Suggested Searches row, e.g. "in Smartphones". */
-const SMARTPHONE_CATEGORY_WORDS = ['smartphones', '智能手机', 'Điện Thoại Thông Minh', 'الهواتف الذكية', 'Téléphones Intelligents', 
+const SMARTPHONE_CATEGORY_WORDS = ['smartphone', '智能手机', 'Điện Thoại Thông Minh', 'الهواتف الذكية', 'الجوالات الذكية', 'Téléphones Intelligents', 
 'Chytré telefony', 'Okostelefonok', 'סמארטפונים', 'スマートフォン', 'Celulares', 'Smartfony', 'Akıllı Telefonlar', 'Mobiltelefoner', 'สมาร์ทโฟน'];
 
 export class SearchPage extends BasePage {
@@ -214,56 +214,69 @@ export class SearchPage extends BasePage {
     markFailed([{ label: 'Failed to return to search result page', pass: shown }], 'verifyReturnedToSearchResults');
   }
 
-  /** Suggested Searches rows that contain the keyword. Stops when none are shown. */
+  /**
+   * While typing:
+   * 1) the Suggested Searches title is shown (locale text),
+   * 2) suggestion rows are listed under it,
+   * 3) at least one suggestion contains the typed keyword.
+   * Stops when any check fails.
+   */
   async verifySuggestedSearches(keyword: string): Promise<void> {
-    const matches = await this.findSuggestions(keyword);
+    const titleShown = await waitForDisplayedOrFalse(this.locator.suggestedSearchesArea, { timeout: 5000 })
+    const suggestions = await this.getSuggestions();
+    const related = suggestions.filter((suggestion) => matchesKeyword(suggestion.term, keyword));
+
+    console.log(
+      `[verifySuggestedSearches] keyword="${keyword}" titleShown=${titleShown} rows=${suggestions.length} related=${related.length} ` +
+        `[${suggestions.map((suggestion) => `${suggestion.term} (${suggestion.category})`).join(', ')}]`
+    );
     markFailedAndStop(
-      [{ label: 'Suggested Searches with the keyword not shown', pass: matches.length > 0, detail: keyword }],
+      [
+        { label: 'No Suggested Searches title shown', pass: titleShown, detail: keyword },
+        { label: 'No suggestion rows under Suggested Searches', pass: suggestions.length > 0, detail: keyword },
+        { label: 'No suggestion contains the typed keyword', pass: related.length > 0, detail: keyword },
+      ],
       'verifySuggestedSearches'
     );
-    console.log(`[verifySuggestedSearches] keyword="${keyword}" count=${matches.length}`);
   }
 
   /**
-   * Smartphone category suggestion that also contains the keyword, e.g. "Galaxy S26\nin Smartphones".
-   * Stops when that row is missing.
+   * Taps the first smartphone-category suggestion that contains the keyword ("Galaxy S26" in Smartphones).
+   * Returns the tapped term ("Galaxy S26") so the PF cards can be checked against it. Stops when there is none.
    */
-  async openSuggestedCategory(keyword: string): Promise<void> {
-    const match = (await this.findSuggestions(keyword, SMARTPHONE_CATEGORY_WORDS)).at(0);
+  async openSuggestedCategory(keyword: string): Promise<string> {
+    const suggestion = (await this.getSuggestions()).find(
+      (row) => matchesKeyword(row.term, keyword) && this.isSmartphoneCategory(row.category)
+    );
     markFailedAndStop(
-      [{ label: 'Smartphone Suggested Searches not shown', pass: Boolean(match), detail: keyword }],
+      [{ label: 'No smartphone suggestion for the keyword', pass: Boolean(suggestion), detail: keyword }],
       'openSuggestedCategory'
     );
-    const label = ((await match!.getAttribute('content-desc').catch(() => '')) ?? '').trim();
-    await match!.click();
-    console.log(`[openSuggestedCategory] opened "${label}"`);
+
+    await suggestion!.element.click();
+    console.log(`[openSuggestedCategory] tapped "${suggestion!.term}" (${suggestion!.category})`);
+    return suggestion!.term;
   }
 
-  /** Displayed Suggested Searches rows that contain the keyword, and optionally a category word. */
-  private async findSuggestions(keyword: string, categoryWords: string[] = []): Promise<WebdriverIO.Element[]> {
-    const expected = normalizeText(keyword);
-    const categories = categoryWords.map((word) => normalizeText(word));
-    let matches: WebdriverIO.Element[] = [];
-    await driver
-      .waitUntil(
-        async () => {
-          matches = [];
-          for (const node of [...(await this.locator.suggestedCategories)]) {
-            const label = normalizeText(await node.getAttribute('content-desc').catch(() => ''));
-            if (!label.includes(expected) || !(await node.isDisplayed().catch(() => false))) {
-              continue;
-            }
-            if (categories.length > 0 && !categories.some((word) => label.includes(word))) {
-              continue;
-            }
-            matches.push(node);
-          }
-          return matches.length > 0;
-        },
-        { timeout: 5000, interval: 500 }
-      )
-      .catch(() => undefined);
-    return matches;
+  /**
+   * Suggested Searches rows on screen, split into term and category ("Galaxy S26\nin Smartphones").
+   * Empty when the title never appears.
+   */
+  private async getSuggestions(): Promise<{ term: string; category: string; element: WebdriverIO.Element }[]> {
+    const suggestions: { term: string; category: string; element: WebdriverIO.Element }[] = [];
+    for (const element of await this.locator.suggestedCategories) {
+      const label = (await element.getAttribute('content-desc').catch(() => '')) ?? '';
+      const [term = '', category = ''] = label.split('\n').map((line) => line.trim());
+      if (term && (await element.isDisplayed().catch(() => false))) {
+        suggestions.push({ term, category, element });
+      }
+    }
+    return suggestions;
+  }
+
+
+  private isSmartphoneCategory(category: string): boolean {
+    return SMARTPHONE_CATEGORY_WORDS.some((word) => normalizeText(category).includes(normalizeText(word)));
   }
 
   async verifySearchResultsDisplayed(): Promise<void> {
