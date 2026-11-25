@@ -10,7 +10,7 @@ import { getElementLabel, clickIfDisplayed, clickElement, isDisplayedOrFalse, js
 import { assertEqual } from '../helpers/validation.helper';
 import { markFailed, markFailedAndStop, markStepSkipped, FieldCheck } from '../helpers/report.helper';
 import { currentSiteCode } from '../helpers/tc-filter.helper';
-import { parseNumber, removeNonWordChars, normalizeProductName, productNameMatches, parsePriceValues, parseCurrencyAmounts, parsePrice, isSamePrice } from '../helpers/data.helper';
+import { removeNonWordChars, normalizeProductName, productNameMatches, parsePriceValues, parseCurrencyAmounts, parsePrice, isSamePrice } from '../helpers/data.helper';
 
 export interface CartItemOptions {
   deviceName?: string;
@@ -60,7 +60,7 @@ export class CartPage extends BasePage {
     // Some sites (IT) show the checkout button only at the bottom of the page.
     // DOM click: on IT it opens checkout in a new window and a WebDriver click then never returns
     await scrollAndJsClick(this.locator.checkoutButton);
-    if(await clickIfDisplayed(this.locator.modalCheckoutButton, 1000)) {
+    if (await clickIfDisplayed(this.locator.modalCheckoutButton, 1000)) {
       console.warn('[clickContinueToCheckout] modal checkout button clicked');
     }
   }
@@ -289,14 +289,22 @@ export class CartPage extends BasePage {
     return texts;
   }
 
-  /** Get the quantity of the cart item */
+  /** Sum of each cart item quantity */
   async getCartTotalCount(): Promise<number> {
-    const cartTotalCountSection = await this.locator.cartTotalCountSection.getText();
-    // One item is written as a word, e.g. SE "Du har en produkt i din varukorg"
-    if (cartTotalCountSection.trim() && !/\d/.test(cartTotalCountSection)) {
-      return 1;
+    if (currentSiteCode() === 'IN') {
+      return (await this.locator.itemLines).length;
     }
-    return parseNumber(cartTotalCountSection);
+    const total = await driver.execute(() => {
+      const qtyInputs = document.querySelectorAll(
+        '.cart-item input.input-qty, .cart-item cart-item-counter input, .cart-item input[data-automation-id="txt-qty"]'
+      );
+      let sum = 0;
+      for (const qty of qtyInputs) {
+        sum += Number((qty as HTMLInputElement).value) || 0;
+      }
+      return sum;
+    });
+    return Number(total);
   }
 
   /** Increments quantity via the stepper + button; the item's own quantity must go up by 1 (services such as SC+ change the cart total). */
@@ -412,13 +420,21 @@ export class CartPage extends BasePage {
     markFailed([{ label: 'item quantity', pass, detail: `expected ${expected}, actual ${actual || 'none'}` }], 'verifyItemQuantity');
   }
 
-  /** Records a failure when the BNB cart tab count differs from the cart's total item count, waiting up to 10s for the tab to update. */
+  /** Records a failure when the BNB cart tab count differs from the cart's total item count, waiting up to 15s while both sides settle. */
   async verifyCartIconMatchesCart(): Promise<void> {
     await this.prepareCartPage();
-    const cartCount = (await this.isCartEmpty()) ? 0 : await this.getCartTotalCount();
+    let cartCount = -1;
     let bnbCount = -1;
+
     const pass = await driver
-      .waitUntil(async () => (bnbCount = await this.getBNBCartCount()) === cartCount, { timeout: 10000, interval: 1000 })
+      .waitUntil(
+        async () => {
+          cartCount = (await this.isCartEmpty()) ? 0 : await this.getCartTotalCount();
+          bnbCount = await this.getBNBCartCount();
+          return cartCount === bnbCount;
+        },
+        { timeout: 15000, interval: 1000 }
+      )
       .then(() => true, () => false);
     console.log(`[verifyCartIconMatchesCart] expected cart icon=${cartCount} actual=${bnbCount} result=${pass ? 'PASS' : 'FAIL'}`);
     markFailed([{ label: 'cart icon count', pass, detail: `cart ${cartCount}, icon ${bnbCount}` }], 'verifyCartIconMatchesCart');

@@ -183,7 +183,7 @@ function findDeviceAccountEmail(matches: (email: string, type: string) => boolea
 /** Google account email starting with wwautokr and ending with @gmail.com. */
 export function getGoogleAccountEmail(): string {
   return findDeviceAccountEmail(
-    (email, type) => type === 'com.google' && email.startsWith('wwautokr') && email.endsWith('@gmail.com')
+    (email, type) => type === 'com.google' && (email.startsWith('wwautokr') || email.startsWith('wwshopappkatalon')) && email.endsWith('@gmail.com')
   );
 }
 
@@ -200,7 +200,7 @@ export async function closeExternalBrowserIfOpen(): Promise<boolean> {
   await driver.pause(1000);
   const pkg = String((await driver.getCurrentPackage().catch(() => '')) ?? '');
   console.warn('[closeExternalBrowserIfOpen] pkg:', pkg);
-  if(pkg !==targetPackage() ){
+  if (pkg !== targetPackage()) {
     await driver.terminateApp(pkg);
     await driver.activateApp(targetPackage());
     return true;
