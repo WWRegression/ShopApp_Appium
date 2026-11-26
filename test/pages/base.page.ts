@@ -372,7 +372,11 @@ export class BasePage {
     // "Samsung Chat", "Samsung My Page" match Chat / My Page; "Samsung Education Shop" is not Shop
     return BasePage.titleTexts[expected].some((text) => {
       const expectedText = text.trim();
-      return matchesText(title, expectedText) || matchesText(title, `Samsung ${expectedText}`);
+      return (
+        matchesText(title, expectedText) ||
+        matchesText(title, `Samsung ${expectedText}`) ||
+        matchesText(title, `Samsung button, heading ${expectedText}`)
+      );
     });
   }
 
