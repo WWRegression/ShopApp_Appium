@@ -1,6 +1,29 @@
 import { HEADER_REGION_XPATH } from './header.locator';
-import { getRunConfig } from '../../config/run.config';
 import type { Site } from '../../config/site';
+
+/**
+ * Shop L0 tile: clickable leaf View with a one-line name. Checked on GB, US (in a ScrollView) and JP (no ScrollView).
+ * Not the header title (inside a Button), BNB tabs (two lines) or a chip row.
+ */
+const L0_CATEGORY_XPATH =
+  `//android.view.View[@clickable='true' and @content-desc != '' and not(contains(@content-desc, '\n'))][not(*)]` +
+  `[not(ancestor::android.widget.Button)][not(ancestor::android.widget.HorizontalScrollView)]`;
+
+/**
+ * L1 row: clickable ImageView with a one-line name, directly under a plain View, with no labelled ancestor.
+ * No ScrollView condition: a short list (AU Wearables, 4 rows) has none. Checked on GB, US, AU.
+ * On a PF nothing matches: "Filters (0)" sits directly in the ScrollView, card images/ratings are inside a labelled card.
+ */
+const L1_CATEGORY_XPATH =
+  `//android.widget.ImageView[@clickable='true' and @content-desc != '' and not(contains(@content-desc, '\n'))]` +
+  `[parent::android.view.View][not(ancestor::*[@content-desc != ''])]`;
+
+/** XPath string literal that also works when the text has a quote ("Men's"). */
+function xpathLiteral(text: string): string {
+  if (!text.includes("'")) return `'${text}'`;
+  if (!text.includes('"')) return `"${text}"`;
+  return `concat('${text.split("'").join(`', "'", '`)}')`;
+}
 
 const MOBILE_L0 = `//android.widget.ImageView[
 	@content-desc='Mobiles' or
@@ -158,44 +181,37 @@ export type ShopSubMenu = 'supportHome' | 'shopQnA' | 'contact' | 'services';
 export type ShopMenuPage = Exclude<ShopMenu, 'customerSupport'> | ShopSubMenu;
 
 export class ShopLocator {
-  private readonly site = getRunConfig().siteCode;
 
   categoryPath(siteCode: string, category: ShopCategory): ShopCategoryPath {
     return SITE_CATEGORY_PATH[siteCode.toUpperCase()]?.[category] ?? DEFAULT_CATEGORY_PATH[category];
   }
 
+  /** Shop L0 tiles ("Mobile", "Phones", "スマートフォン"): call on the Shop page only. */
   get L0Categories() {
-    if (this.site === 'JP') {
-      return $$(`//android.widget.FrameLayout[@resource-id='android:id/content']/android.widget.FrameLayout/android.widget.FrameLayout
-        /android.view.View/android.view.View/android.view.View/android.view.View/android.view.View/android.view.View[2]
-        /android.view.View/android.view.View/android.view.View/android.view.View/android.view.View[1]
-        /android.view.View/android.view.View[@content-desc]`);
-    }
-    
-    return $$(`//android.widget.ScrollView/android.view.View/android.view.View[1]
-      /android.view.View[@content-desc]`);
+    return $$(L0_CATEGORY_XPATH);
   }
 
+  /** L1 rows on an L0 page ("Refrigerators"). Empty on a PF, so an L0 that opens a PF directly has none. */
   get L1Categories() {
-    return $$(`//android.widget.ScrollView/android.view.View[2]//android.widget.ImageView[@content-desc]
-      , //android.widget.ImageView[@content-desc]`);
+    return $$(L1_CATEGORY_XPATH);
   }
 
-  categoryTitleByName(categoryTitle: string) {
-    return $(`//android.widget.ScrollView/android.view.View/android.view.View[1]/android.view.View[@content-desc='${categoryTitle}'] 
-      | 
-      //android.widget.ImageView[@content-desc='${categoryTitle}']
-      | 
-      //android.view.View[@content-desc='${categoryTitle}']`); 
+  /** The L0 tile or L1 row with this name (surrounding spaces / line breaks ignored). */
+  category(depth: 'L0' | 'L1', name: string) {
+    const literal = xpathLiteral(name.trim().replace(/\s+/g, ' '));
+    return $(`(${depth === 'L0' ? L0_CATEGORY_XPATH : L1_CATEGORY_XPATH})[normalize-space(@content-desc)=${literal}]`);
   }
 
-  pageTitleByName(pageTitle: string) {
-    return $(`//android.widget.Button[contains(@content-desc, '${pageTitle}')],
-      (//android.view.View[@content-desc='${pageTitle}' and not(@clickable='true')])[1]`);
-  }
-
-  pageTitle() {
-    return $(`(//android.view.View[@index='0']//android.view.View[@index='1']//android.widget.Button)[1]`);
+  /**
+   * Header title of a category page (L1 list or PF): GB Button "Samsung\nAppliances" (second line), US View "Home Appliances".
+   * normalize-space drops a trailing line break (DE "Samsung\nStaubsauger Zubehör\n"). List rows and chips with the same text are not titles.
+   */
+  categoryTitle(name: string) {
+    const literal = xpathLiteral(name.trim().replace(/\s+/g, ' '));
+    return $(
+      `//*[normalize-space(@content-desc)=${literal} or normalize-space(substring-after(@content-desc, '\n'))=${literal}]` +
+        `[not(ancestor::android.widget.ScrollView or ancestor::android.widget.HorizontalScrollView)]`
+    );
   }
 
   get studentStore() {

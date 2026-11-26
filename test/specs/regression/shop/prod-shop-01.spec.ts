@@ -15,35 +15,35 @@ describe('PROD_SHOP_01', () => {
 
       const L0Categories = await shopPage.getCategories('L0');
       for (const L0category of L0Categories) {
-        await shopPage.selectCategory(L0category);
+        if (!(await shopPage.selectCategory(mismatches, 'L0', L0category))) {
+          continue;
+        }
         if (!(await shopPage.verifyCategoryTitle(mismatches, L0category))) {
-          await shopPage.goToPreviousPage(mismatches, 'L0', L0category, L0Categories);
+          await shopPage.backTo(mismatches, 'L0', L0category);
           continue;
         }
 
         const L1Categories = await shopPage.getCategories('L1');
+        // No L1 rows: the L0 page is itself a PF
         if (L1Categories.length === 0) {
           const pfProductName = await pfPage.selectFirstPfCard();
-          const bcPdProductName = await pfPage.getBcPdProductName();
-          pfPage.verifyProductNameMatch(mismatches, pfProductName, bcPdProductName, L0category);
-          await shopPage.goToPreviousPage(mismatches, 'L0', L0category, L0Categories);
+          await pfPage.verifyBcPdShowsProductName(mismatches, pfProductName, L0category);
+          await shopPage.backTo(mismatches, 'L0', L0category);
           continue;
         }
 
         for (const [i, L1category] of L1Categories.entries()) {
-          await shopPage.selectCategory(L1category);
-          if (!(await shopPage.verifyCategoryTitle(mismatches, L0category, L1category))) {
-            await shopPage.goToPreviousPage(mismatches, 'L1', L0category, L0Categories, L1Categories);
+          if (!(await shopPage.selectCategory(mismatches, 'L1', L1category))) {
             continue;
           }
-          if (i === 0) {
+          // PF → BC/PD product name only on the first L1
+          if ((await shopPage.verifyCategoryTitle(mismatches, L0category, L1category)) && i === 0) {
             const pfProductName = await pfPage.selectFirstPfCard();
-            const bcPdProductName = await pfPage.getBcPdProductName();
-            pfPage.verifyProductNameMatch(mismatches, pfProductName, bcPdProductName, L0category, L1category);
+            await pfPage.verifyBcPdShowsProductName(mismatches, pfProductName, L0category, L1category);
           }
-          await shopPage.goToPreviousPage(mismatches, 'L1', L0category, L0Categories, L1Categories);
+          await shopPage.backTo(mismatches, 'L1', L0category);
         }
-        await shopPage.goToPreviousPage(mismatches, 'L0', L0category, L0Categories);
+        await shopPage.backTo(mismatches, 'L0', L0category);
       }
       markFailed(mismatches.map((label) => ({ label, pass: false })), 'PROD_SHOP_01');
     });

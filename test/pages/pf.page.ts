@@ -235,40 +235,37 @@ export class PfPage extends BasePage {
     return null;
   }
 
-  verifyProductNameMatch(
+  /**
+   * PROD_SHOP_01: the BC/PD opened from the PF card shows the card's product name.
+   * Checked on the native tree (no WebView switch); waits up to 10s while the page loads.
+   */
+  async verifyBcPdShowsProductName(
     mismatches: CategoryMismatch[],
     pfName: string | null,
-    bcPdName: string | null,
     L0Title?: string,
-    L1Title?: string,
-  ): void {
+    L1Title?: string
+  ): Promise<void> {
     const where = `${L0Title ?? ''}${L1Title ? ` > ${L1Title}` : ''}`;
-    if (pfName === null) {
-      console.log(`[ FAIL ] [verifyProductNameMatch] ${where} PF card not shown`);
-      mismatches.push(`PF card not shown: ${where}`);
-      return;
-    }
     if (!pfName) {
-      console.log(`[ FAIL ] [verifyProductNameMatch] ${where} PF card name not read`);
-      mismatches.push(`PF card name not read: ${where}`);
-      return;
-    }
-    if (!bcPdName) {
-      console.log(`[ FAIL ] [verifyProductNameMatch] ${where} BC/PD name not found`);
-      mismatches.push(`BC/PD product name not found: ${where}`);
-      return;
-    }
-    const pass = this.productNameIncludes(pfName, bcPdName);
-    console.log(
-      `${this.checkResult(pass)} [verifyProductNameMatch] ${where} expected="${pfName}" actual="${bcPdName}"`
-    );
-    if (pass) {
+      const reason = pfName === null ? 'PF card not shown' : 'PF card name not read';
+      console.log(`[ FAIL ] [verifyBcPdShowsProductName] ${where} ${reason}`);
+      mismatches.push(`${reason}: ${where}`);
       return;
     }
 
-    mismatches.push(
-      `PF/PD product name mismatch: ${where} (PF: "${pfName}", BC/PD: "${bcPdName}")`
-    );
+    await switchToNative();
+    if (await this.pflocator.bcPdProductName(pfName).waitForExist({ timeout: 10000 }).then(() => true, () => false)) {
+      console.log(`[ PASS ] [verifyBcPdShowsProductName] ${where} expected="${pfName}" found on native BC/PD`);
+      return;
+    }
+
+    // Native tree empty (WebView not exposed yet) or a layout the native XPath does not cover: read the name in the WebView
+    const bcPdName = await this.getBcPdProductName().catch(() => null);
+    const pass = this.productNameIncludes(pfName, bcPdName);
+    console.log(`${this.checkResult(pass)} [verifyBcPdShowsProductName] ${where} expected="${pfName}" actual="${bcPdName ?? ''}" (WebView)`);
+    if (!pass) {
+      mismatches.push(`BC/PD does not show the PF product name: ${where} (PF: "${pfName}", BC/PD: "${bcPdName ?? 'not found'}")`);
+    }
   }
 
   /** The BC/PD opened from the PF card must show the card's product name. */

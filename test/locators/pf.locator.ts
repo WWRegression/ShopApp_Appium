@@ -34,6 +34,25 @@ export class PfLocator {
     return card.$(this.cardTitleSelector);
   }
 
+  /**
+   * Native node on the BC or PD (opened from a PF card) whose text contains the product name — no WebView switch.
+   * `name` is the normalizeProductName form ("s26ultra"), so the node text is lowercased and stripped of spaces/pipes the same way.
+   * - BC: content-desc under the area after the WebView "content" view
+   * - PD: text of the anchorNavigationPriceBar children
+   * - Price bar (BC/PD, text or content-desc): AU watch BC "watch-bc-price-bar" → "New Galaxy Watch Ultra2", where the name is
+   *   inside "content" (no sibling after it) and in text
+   */
+  bcPdProductName(name: string) {
+    const squashed = (attribute: string) =>
+      `translate(${attribute}, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ  |"','abcdefghijklmnopqrstuvwxyz')`;
+    const bc = `//android.webkit.WebView//android.view.View[@resource-id='content']/following-sibling::android.view.View//*[contains(${squashed('@content-desc')}, '${name}')]`;
+    const pd = `//android.webkit.WebView//android.view.View[@resource-id='anchorNavigationPriceBar']/*[contains(${squashed('@text')}, '${name}')]`;
+    const priceBar =
+      `//android.webkit.WebView//*[contains(@resource-id, 'price-bar') or contains(@resource-id, 'PriceBar')]` +
+      `//*[contains(${squashed('@text')}, '${name}') or contains(${squashed('@content-desc')}, '${name}')]`;
+    return $(`${bc} | ${pd} | ${priceBar}`);
+  }
+
   /** Immediate matches. `$().getAttribute` waits `waitforTimeout` when the node is absent. */
   pfCardTitles(card: WebdriverIO.Element) {
     return card.$$(this.cardTitleSelector);

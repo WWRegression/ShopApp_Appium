@@ -2,12 +2,10 @@ import { BasePage } from './base.page';
 import { OnboardingPage } from './onboarding.page';
 import { ShopLocator, ShopCategory, type ShopMenu, type ShopMenuPage, type ShopSubMenu } from '../locators/shop.locator';
 import type { LoadedSite } from '../../config/site';
-import { gestureByBoundary, swipeByBoundary, scrollByBoundary, tapAtCoordinates } from '../helpers/gesture.helper'
+import { flingToStart, scrollDown, swipeByBoundary, scrollByBoundary, tapAtCoordinates } from '../helpers/gesture.helper'
 import {
   switchToNative,
-  getCurrentWebViewPage,
   getDetailedWebViewWindows,
-  hasAppWebViewContext,
   targetPackage,
 } from '../helpers/context.helper';
 import { closeExternalBrowserIfOpen, forceStopPackage, getBrowserPages } from '../helpers/device.helper';
@@ -139,10 +137,6 @@ const STORE_PACKAGES = [
   'com.sec.android.app.samsungappsmini',
 ];
 
-/** Last non-empty line: "Staubsauger Zubehör\\n" and "Samsung\\nStaubsauger Zubehör\\n" → same title. */
-function normalizeCategoryTitle(text: string): string {
-  return text.split('\n').map((line) => line.trim()).filter(Boolean).at(-1) ?? '';
-}
 
 /** Same-meaning words between a menu and its page. Landing URLs stay English (`/shop-faq`, `/support/contact`) — do not add per-country labels here. */
 export const SAME_MENU_WORDS = [
@@ -329,85 +323,75 @@ export class ShopPage extends BasePage {
     await clickElement(this.shoplocator.L0Categories[0], { timeout: 15000 });
   }
 
-  /** Category titles of the current depth, scrolling until no new one appears. */
-  async getCategories(depth: 'L0' | 'L1', maxScrolls = 10): Promise<string[]> {
-    const categoryTitleList = new Set<string>();
-    let previousLastCategoryY = -1;
-    let previousCount = 0;
+  /**
+   * Category names of the current depth: L0 tiles on Shop, L1 rows on an L0 page (empty when the L0 opened a PF).
+   * Reads the visible ones, scrolls while new names appear, then flings back to the top so the first one can be tapped.
+   */
+  async getCategories(depth: 'L0' | 'L1', maxScrolls = 5): Promise<string[]> {
+    await switchToNative();
+    const items = () => (depth === 'L0' ? this.shoplocator.L0Categories : this.shoplocator.L1Categories);
+    // L0 tiles always exist; L1 rows may not (PF), so that wait is short
+    await driver
+      .waitUntil(async () => (await items().length) > 0, { timeout: depth === 'L0' ? 10000 : 3000, interval: 500 })
+      .catch(() => undefined);
 
-    if (depth === 'L0') {
-      await browser.pause(2000);
+    const names: string[] = [];
+    let scrolled = false;
+    for (let scroll = 0; scroll <= maxScrolls; scroll++) {
+      const before = names.length;
+      for (const item of await items()) {
+        const name = ((await item.getAttribute('content-desc').catch(() => '')) ?? '').trim();
+        if (name && name !== 'null' && !names.includes(name)) {
+          names.push(name);
+        }
+      }
+      if (names.length === before || scroll === maxScrolls || !(await scrollDown().catch(() => false))) {
+        break;
+      }
+      scrolled = true;
     }
-
-    for (let attempt = 0; attempt < maxScrolls; attempt++) {
-      const categories = depth === 'L0' ? this.shoplocator.L0Categories : this.shoplocator.L1Categories;
-      const categoryList = [...(await categories)];
-
-      for (const category of categoryList) {
-        const categoryTitle = await category.getAttribute('content-desc');
-        if (!categoryTitle?.trim() || categoryTitle === 'null') {
-          continue;
-        }
-
-        const { width, height } = await category.getSize();
-        const isValid = depth === 'L0' ? width < 920 : width > 920 && 53 < height && height < 400;
-        if (isValid) {
-          categoryTitleList.add(categoryTitle);
-        }
-      }
-
-      const lastCategory = categoryList[categoryList.length - 1];
-      if (!lastCategory) {
-        await browser.pause(500);
-        continue;
-      }
-      const currentLastCategoryY = (await lastCategory.getLocation()).y;
-
-      if (currentLastCategoryY === previousLastCategoryY) {
-        break;
-      }
-      if (categoryTitleList.size === previousCount) {
-        console.log('[getCategories] no new categories found, ending scroll');
-        break;
-      }
-
-      previousLastCategoryY = currentLastCategoryY;
-      previousCount = categoryTitleList.size;
-
-      await gestureByBoundary('scroll', 'down', 1000);
+    if (scrolled) {
+      await flingToStart();
     }
 
     if (depth === 'L0') {
-      markFailedAndStop([{ label: 'No L0 category banners were found on the Shop page', pass: categoryTitleList.size > 0 }], 'getCategories');
+      markFailedAndStop([{ label: 'No L0 category was found on the Shop page', pass: names.length > 0 }], 'getCategories');
     }
-    await gestureByBoundary('scroll', 'up', 1.0, { height: 1000 }, 4);
-    console.log(`[getCategories] ${depth}=[ ${[...categoryTitleList].join(', ')} ]`);
-    return Array.from(categoryTitleList);
+    console.log(`[getCategories] ${depth}=[ ${names.join(', ')} ]`);
+    return names;
   }
 
-  /** Scrolls (up to 3 times) to the category and taps it. */
-  async selectCategory(categoryTitle: string): Promise<boolean> {
-    const targetCategory = this.shoplocator.categoryTitleByName(categoryTitle);
-    const maxAttempts = 3;
+  /** Taps the L0 tile / L1 row, scrolling down to it (then from the top once). Records a mismatch when it is not found. */
+  async selectCategory(mismatches: CategoryMismatch[], depth: 'L0' | 'L1', name: string): Promise<boolean> {
+    await switchToNative();
+    const item = this.shoplocator.category(depth, name);
+    const scrollTo = async (): Promise<boolean> => {
+      for (let scroll = 0; scroll < 3; scroll++) {
+        if (await isDisplayedOrFalse(item)) {
+          return true;
+        }
+        if (!(await scrollDown().catch(() => false))) {
+          break;
+        }
+      }
+      return isDisplayedOrFalse(item);
+    };
 
-    for (let attempt = 0; attempt <= maxAttempts; attempt++) {
-      if (await isDisplayedOrFalse(targetCategory)) {
-        await clickElement(targetCategory);
-        return true;
-      }
-      if (attempt < maxAttempts) {
-        await gestureByBoundary('scroll', 'down', 1.0, { height: 1000 }, 1);
-      }
+    // Back can leave the list scrolled past the item, so look once more from the top
+    const shown = (await scrollTo()) || (await flingToStart().then(scrollTo));
+    if (!shown) {
+      console.log(`[ FAIL ] [selectCategory] ${depth} "${name}" not found`);
+      mismatches.push(`${depth} category not found: ${name}`);
+      return false;
     }
-
-    console.log(`[selectCategory] "${categoryTitle}" not found after ${maxAttempts} scrolls`);
-    return false;
+    await clickElement(item);
+    return true;
   }
 
-  /** The landing page title must show the selected category (L1 when given, else L0). */
+  /** The category page (L1 list or PF) shows the selected name as its title: L1 when given, else L0. */
   async verifyCategoryTitle(mismatches: CategoryMismatch[], L0Title: string, L1Title?: string): Promise<boolean> {
     const expectedTitle = L1Title ?? L0Title;
-    const shown = await waitForDisplayedOrFalse(this.shoplocator.pageTitleByName(expectedTitle), { timeout: 3000 });
+    const shown = await waitForDisplayedOrFalse(this.shoplocator.categoryTitle(expectedTitle), { timeout: 5000 });
     console.log(`[verifyCategoryTitle] expected="${expectedTitle}" actual=${shown ? 'shown' : 'not shown'} result=${shown ? 'PASS' : 'FAIL'}`);
     if (!shown) {
       mismatches.push(L1Title ? `L1 title mismatch: ${L0Title} > ${L1Title}` : `L0 title mismatch: ${L0Title}`);
@@ -415,107 +399,24 @@ export class ShopPage extends BasePage {
     return shown;
   }
 
-  private async currentShopPage(
-    targetPage : 'L0' | 'L1' | 'pf' | undefined,
-    L0CategoryList?: string[],
-    L1CategoryList?: string[],
-    timeout: number = 1000
-  ): Promise<'L0' | 'L1' | 'pf' | 'unknown'> {
-    if (!targetPage || targetPage === 'L0') {
-      const headerTitle = this.headerLocator.headerTitle;
-      if (await waitForDisplayedOrFalse(headerTitle, { timeout })) {
-        const headerTitleContentDesc = await headerTitle.getAttribute('content-desc');
-        if (headerTitleContentDesc && BasePage.titleTexts['SHOP'].includes(headerTitleContentDesc)) {
-          return 'L0';
-        }
-      }
-    }
-
-    if (!targetPage || targetPage === 'L1' || targetPage === 'pf') {
-      const pageTitle = this.shoplocator.pageTitle();
-      if (await waitForDisplayedOrFalse(pageTitle, { timeout })) {
-        const pageTitleContentDesc = normalizeCategoryTitle(await pageTitle.getAttribute('content-desc') ?? '');
-        if (pageTitleContentDesc) {
-          if ((!targetPage || targetPage === 'pf') && L1CategoryList?.some((title) => normalizeCategoryTitle(title) === pageTitleContentDesc)) {
-            return 'pf';
-          }
-          if ((!targetPage || targetPage === 'L1') && L0CategoryList?.some((title) => normalizeCategoryTitle(title) === pageTitleContentDesc)) {
-            return 'L1';
-          }
-        }
-      }
-    }
-
-    return 'unknown';
-  }
-
-  private async getCurrentPageType(
-    L0CategoryList?: string[],
-    L1CategoryList?: string[],
-    targetPage?: 'L0' | 'L1' | 'pf' | 'webviewpage',
-    timeout: number = 1000
-  ): Promise<'L0' | 'L1' | 'pf' | 'webviewpage' | 'unknown'> {
-    if (targetPage === 'L0' || targetPage === 'L1' || targetPage === 'pf') {
-      return this.currentShopPage(targetPage, L0CategoryList, L1CategoryList, timeout);
-    }
-
-    if (targetPage === 'webviewpage') {
-      const { page } = await getCurrentWebViewPage();
-      return page !== 'unknown' ? 'webviewpage' : 'unknown';
-    }
-
+  /**
+   * Back to Shop (L0) or to the L1 list of `L0category`, checking only that page's title — up to 3 Backs (BC/PD → PF → L1 takes 2).
+   * When it does not arrive, reopens it from the BNB Shop tab and records a mismatch.
+   */
+  async backTo(mismatches: CategoryMismatch[], target: 'L0' | 'L1', L0category: string): Promise<void> {
+    const arrived = () =>
+      target === 'L0' ? this.isOnShop() : isDisplayedOrFalse(this.shoplocator.categoryTitle(L0category));
     await switchToNative();
-    const nativePage = await this.currentShopPage(undefined, L0CategoryList, L1CategoryList, timeout);
-    if (nativePage !== 'unknown') return nativePage;
-
-    if (await hasAppWebViewContext()) {
-      return 'webviewpage';
-    }
-    return 'unknown';
-  }
-
-  async goToPreviousPage(
-    mismatches: CategoryMismatch[],
-    targetPage: 'L0' | 'L1' | 'pf' | 'webviewpage',
-    L0category: string,
-    L0CategoryList?: string[],
-    L1CategoryList?: string[]
-  ): Promise<void> {
-    const maxAttempts = targetPage === 'L1' ? 2 : 3;
-    const currentPage = await this.getCurrentPageType(L0CategoryList, L1CategoryList);
-    
-    if (currentPage === targetPage) {
+    if ((await arrived()) || (await this.pressBackUntil(arrived, 3))) {
       return;
     }
 
-    const order = { L0: 0, L1: 1, pf: 2, webviewpage: 3 };
-    if (currentPage === 'unknown' || order[currentPage] < order[targetPage]) {
-      await this.selectBnbMenu('shop');
-      if (targetPage === 'L1') {
-        await this.selectCategory(L0category);
-      }
-      const reason = currentPage === 'unknown'
-        ? 'current page is unknown'
-        : `Cannot go back from "${currentPage}" to "${targetPage}"`;
-      mismatches.push(`goToPreviousPage: ${reason}. Returned to shop.`);
-      return;
-    }
-    
-    for (let i = 0; i < maxAttempts; i++) {
-      await driver.pressKeyCode(4);
-      
-      if (await this.getCurrentPageType(L0CategoryList, L1CategoryList, targetPage) === targetPage) {
-        return;
-      }
-    }
-    
+    console.log(`[ FAIL ] [backTo] ${target} not reached with Back — reopening from Shop`);
+    mismatches.push(`Back did not return to ${target}${target === 'L1' ? ` (${L0category})` : ''}. Returned to shop.`);
     await this.selectBnbMenu('shop');
-    if (targetPage === 'L1') {
-      await this.selectCategory(L0category);
+    if (target === 'L1') {
+      await this.selectCategory(mismatches, 'L0', L0category);
     }
-    mismatches.push(
-      `goToPreviousPage: failed to reach page "${targetPage}" after ${maxAttempts} attempts. Returned to shop.`
-    );
   }
 
   /** True when the header title matches the Shop title texts (BasePage.titleTexts.SHOP). */
