@@ -14,6 +14,7 @@ export class SplashLocator {
         '[data-event-type="redeem-skip"][an-la*="skip"]',
         '.addon-continue-btn[an-la="free gift:continue"]',
         '.addon-continue-btn[an-la*="continue"]',
+        '.confirm-popup__content [an-la*="continue"]'
       ].join(', ')
     );
   }
@@ -29,7 +30,7 @@ export class SplashLocator {
         'button[id="primaryInfoGoCartAddOn" i]',
         'a[id="primaryInfoGoCartAddOn" i]',
         '#nextBtn[aria-label="Next"]',
-        '[class*="AddOn_footerButton"][an-la="add-on:continue"]',
+        '[class*="AddOn_footerButton"][an-la*="add-on:continue"]',
       ].join(', ')
     );
   }
@@ -60,14 +61,6 @@ export class SplashLocator {
         'button[an-la="evoucher:推薦:add item"]',
         'button[an-la="evoucher:Recommended:add item"]',
         'a[class*="AddOnProductItemMX_productCardTop"]',
-      ].join(', ')
-    );
-  }
-
-  get skipButton() {
-    return $(
-      [
-        '.confirm-popup__content [an-la*="continue"]',
       ].join(', ')
     );
   }
