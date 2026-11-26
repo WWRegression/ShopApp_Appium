@@ -49,6 +49,8 @@ type ExtraPageCheck = {
   nativeShown?: () => Promise<boolean>;
 };
 
+type StoreOptionItem = { label: string; store?: StoreOption };
+
 export class MypagePage extends ShopPage {
   private readonly locator = new MypageLocator();
   private readonly onboardingLocator = new OnboardingLocator();
@@ -583,6 +585,29 @@ export class MypagePage extends ShopPage {
     return SETTINGS_MENUS.filter((menu) => site.mypageMenuList?.[menu] === true);
   }
 
+  /** The bottom menu area (Support ~ Logout) must have as many rows as mypageMenuList enables — catches menus added to the app. */
+  async verifySettingsMenuCount(site: LoadedSite): Promise<void> {
+    await switchToNative();
+    const expected = this.getAvailableSettingsMenus(site);
+    await this.scrollToLogoutButton();
+    const known: string[] = [];
+    for (const menu of expected) {
+      if (await this.locator.settingsMenuButton(menu).isExisting()) {
+        known.push(await getElementLabel(this.locator.settingsMenuButton(menu)));
+      }
+    }
+    // Rows sit beside the first menu; some sites (UK) wrap Logout one level deeper
+    const rows = known.length ? await this.locator.settingsMenuRows(known[0]) : [];
+    const labels: string[] = [];
+    for (const row of rows) {
+      labels.push(((await row.getAttribute('content-desc')) ?? '').replace(/\s+/g, ' ').trim());
+    }
+    const knownNames = known.map((label) => label.replace(/\s+/g, ' ').trim().toLowerCase());
+    const unexpected = labels.filter((label) => !knownNames.includes(label.toLowerCase()));
+    const pass = labels.length === expected.length && !unexpected.length;
+    console.log(`[verifySettingsMenuCount] expected=${expected.length} [${expected.join(', ')}] actual=${labels.length} [${labels.join(', ')}] unexpected=[${unexpected.join(', ')}] result=${pass ? 'PASS' : 'FAIL'}`);
+    markFailed([{ label: 'bottom menus differ from site data', pass, detail: `expected ${expected.length}, actual ${labels.length}, not in data: ${unexpected.join(', ') || 'none'}` }], 'verifySettingsMenuCount');
+  }
   /** Selects a bottom menu (Support ~ Logout) on My Page and returns its name ('' when it could not be clicked). */
   async selectSettingsMenu(menu: SettingsMenu): Promise<string> {
     await switchToNative();
@@ -698,13 +723,15 @@ export class MypagePage extends ShopPage {
   /** Extra checks for rows on this list whose page does not contain the menu name. Keyed by the on-screen name. */
   private async extrasOnThisList(): Promise<Map<string, ExtraPageCheck>> {
     const checks: ExtraPageCheck[] = [
-      { row: this.shoplocator.shopQnA, accept: [SHOP_MENU_URL_PATHS.shopQnA!] },
-      { row: this.shoplocator.contact, accept: [SHOP_MENU_URL_PATHS.contact!, '#contact', SHOP_MENU_URL_PATHS.supportHome!] },
-      { row: this.shoplocator.supportHome, accept: [SHOP_MENU_URL_PATHS.supportHome!] },
+      // US opens the FAQ on order-help.us.samsung.com in Chrome
+      { row: this.shoplocator.shopQnA, accept: [...SHOP_MENU_URL_PATHS.shopQnA!, 'order-help'] },
+      { row: this.shoplocator.contact, accept: [...SHOP_MENU_URL_PATHS.contact!, '#contact', ...SHOP_MENU_URL_PATHS.supportHome!] },
+      { row: this.shoplocator.supportHome, accept: [...SHOP_MENU_URL_PATHS.supportHome!] },
       { row: this.locator.cookiePreferencesMenu, accept: ['trustarc', 'privacy', 'cookie'] },
       { row: this.locator.marketingPreferencesMenu, accept: ['profile-setting', 'account.samsung.com', SAMSUNG_ACCOUNT_PACKAGE] },
       { row: this.locator.supportTopMenu, accept: ['サポート', '/support'] },
-      { row: this.locator.appTermsMenu, accept: ['利用規約', 'terms-and-conditions'] },
+      // US Terms and Conditions of Sale opens the legal page in Chrome
+      { row: this.locator.appTermsMenu, accept: ['利用規約', 'terms-and-conditions', '/common/legal/'] },
       { row: this.locator.privacyPolicyMenu, accept: ['プライバシーポリシー'] },
       { row: this.locator.legalInfoMenu, accept: ['法務関連'] },
       {
@@ -726,13 +753,13 @@ export class MypagePage extends ShopPage {
     return found;
   }
 
-  /** Account Management must open the Samsung account settings (CN: its own account page with "退出登录"). */
+  /** Account Management must open the Samsung account settings (CN "退出登录" / US "Manage Samsung Account": the app's own account page). */
   private async verifyAccountManagementPage(): Promise<void> {
     await switchToNative();
     // IN: Account Management lists "Delete Account" first — the Samsung account opens from it
     const openedViaDeleteAccount = await clickIfDisplayed(this.locator.deleteAccountMenu, 2000);
     const { pass, expected, actual } = await this.waitForSamsungAccountSettings(() =>
-      isDisplayedOrFalse(this.locator.cnAccountLogoutButton)
+      isDisplayedOrFalse(this.locator.appAccountPage)
     );
     console.log(`[verifyAccountManagementPage] expected activity="${expected}" actual activity="${actual}" result=${pass ? 'PASS' : 'FAIL'}`);
     markFailedAndStop(
@@ -947,9 +974,32 @@ export class MypagePage extends ShopPage {
     }
   }
 
-  /** Store options the site shows in the Select Store sheet (data/sites-data shopMenuList). */
-  getAvailableStoreOptions(site: LoadedSite): StoreOption[] {
-    return STORE_OPTIONS.filter((store) => site.shopMenuList?.[store] === true);
+  /** Options on the open Select Store sheet, each with the store its label belongs to (read from the screen, not site data). */
+  async getStoreOptions(): Promise<StoreOptionItem[]> {
+    await switchToNative();
+    await driver
+      .waitUntil(async () => (await this.locator.storeOptionRows.length) > 0, { timeout: 5000, interval: 500 })
+      .catch(() => undefined);
+    // Every option matching a store locator is mapped (US shows several EPP stores)
+    const storeByLabel = new Map<string, StoreOption>();
+    for (const store of STORE_OPTIONS) {
+      for (const option of await $$(await this.locator.storeOption(store).selector)) {
+        const label = ((await option.getAttribute('content-desc')) ?? '').trim();
+        if (label && !storeByLabel.has(label)) {
+          storeByLabel.set(label, store);
+        }
+      }
+    }
+    const items: StoreOptionItem[] = [];
+    for (const row of await this.locator.storeOptionRows) {
+      // Raw label is kept for the click: some options end with a space (AE_AR)
+      const label = (await row.getAttribute('content-desc')) ?? '';
+      if (label.trim()) {
+        items.push({ label, store: storeByLabel.get(label.trim()) });
+      }
+    }
+    console.log(`[getStoreOptions] [ ${items.map((item) => `${item.label}=${item.store ?? 'unmapped'}`).join(', ')} ]`);
+    return items;
   }
 
   /** Scrolls to Select Store at the bottom of My Page and clicks it. */
@@ -963,33 +1013,39 @@ export class MypagePage extends ShopPage {
     markFailed([{ label: 'Select Store not found on My Page', pass: clicked }], 'clickSelectStore');
   }
 
-  /** The store option must be shown in the Select Store sheet when expected, and hidden otherwise. */
-  async verifyStoreOptionShown(store: StoreOption, expected: boolean): Promise<void> {
-    const shown = await waitForDisplayedOrFalse(this.locator.storeOption(store), { timeout: expected ? 3000 : 1000 });
-    const pass = shown === expected;
-    console.log(`[verifyStoreOptionShown] store=${store} expected=${expected ? 'shown' : 'hidden'} actual=${shown ? 'shown' : 'hidden'} result=${pass ? 'PASS' : 'FAIL'}`);
-    markFailedAndStop(
-      [{ label: `${store} option ${expected ? 'not shown' : 'shown'} in Select Store`, pass }],
-      'verifyStoreOptionShown'
-    );
-  }
-
   /** Opens the Select Store sheet again (e.g. after Back from a store page) when the option is not on screen. */
-  async ensureStoreOptionShown(store: StoreOption): Promise<void> {
+  async ensureStoreOptionShown(label: string): Promise<void> {
     await switchToNative();
-    if (await isDisplayedOrFalse(this.locator.storeOption(store))) {
+    if (await isDisplayedOrFalse(this.locator.storeOptionByLabel(label))) {
       return;
     }
     await this.prepareMypage();
     await this.clickSelectStore();
   }
 
-  /** Clicks the store option in the Select Store sheet. */
-  async selectStoreOption(store: StoreOption): Promise<void> {
+  /** Clicks the option with this label in the Select Store sheet; false (recorded as a failure) when it is not found. */
+  async selectStoreOption(label: string): Promise<boolean> {
     await switchToNative();
-    await markFailedAndStop(
-      () => clickElement(this.locator.storeOption(store), { timeout: 3000 }),
-      `[selectStoreOption] ${store} not found in Select Store`
-    );
+    // Lower options of a long sheet (US: 6 stores) are off screen
+    await scrollUntilVisible(this.locator.storeOptionByLabel(label), 3);
+    const clicked = await clickElement(this.locator.storeOptionByLabel(label), { timeout: 3000 }).then(() => true, () => false);
+    markFailed([{ label: `option not found in Select Store: ${label}`, pass: clicked }], 'selectStoreOption');
+    return clicked;
+  }
+
+  /** The page an option opened: its store page; Customer (the store already in use) keeps the sheet or My Page; an unmapped option fails as new to the app. */
+  async verifyStoreOptionPage(item: StoreOptionItem): Promise<void> {
+    if (!item.store) {
+      console.log(`[verifyStoreOptionPage] option="${item.label}" expected=mapped store actual=unmapped result=FAIL`);
+      markFailed([{ label: `unmapped Select Store option: ${item.label}`, pass: false }], 'verifyStoreOptionPage');
+      return;
+    }
+    if (item.store !== 'customerStore') {
+      await this.verifyShopMenuPage(item.store);
+      return;
+    }
+    const stayed = (await waitForDisplayedOrFalse(this.locator.storeOption('customerStore'), { timeout: 2000 })) || (await this.isOnMypage());
+    console.log(`[verifyStoreOptionPage] option="${item.label}" expected=Select Store or My Page actual=${stayed ? 'shown' : 'other page'} result=${stayed ? 'PASS' : 'FAIL'}`);
+    markFailed([{ label: `${item.label}: left My Page`, pass: stayed }], 'verifyStoreOptionPage');
   }
 }

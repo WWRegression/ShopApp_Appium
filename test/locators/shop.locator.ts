@@ -1,4 +1,5 @@
 import { HEADER_REGION_XPATH } from './header.locator';
+import { OfferLocator } from './offer.locator';
 import type { Site } from '../../config/site';
 
 /**
@@ -176,7 +177,22 @@ const SITE_CATEGORY_PATH: Record<string, Partial<Record<ShopCategory, ShopCatego
 
 export type ShopMenu = keyof NonNullable<Site['shopMenuList']>;
 
-export type ShopSubMenu = 'supportHome' | 'shopQnA' | 'contact' | 'services';
+export const SHOP_SUB_MENUS = [
+  'supportHome',
+  'shopQnA',
+  'contact',
+  'services',
+  'samsungLive',
+  'whatsappContact',
+  'scheduleRepair',
+  'serviceCenterLocator',
+  'warrantyInformation',
+  'outOfWarrantyRepair',
+  'sparePartsCost',
+  'selfHelpGuide',
+] as const;
+
+export type ShopSubMenu = (typeof SHOP_SUB_MENUS)[number];
 
 export type ShopMenuPage = Exclude<ShopMenu, 'customerSupport'> | ShopSubMenu;
 
@@ -236,7 +252,8 @@ export class ShopLocator {
         @content-desc = 'ร้านค้าสำหรับนักเรียน-นักศึกษา' or
         @content-desc = 'eğitim indirim programı mağazası' or
         @content-desc = '進入教育優惠商店' or
-        @content-desc = 'cửa hàng giáo dục'
+        @content-desc = 'cửa hàng giáo dục' or
+        @content-desc = 'educationショップ'
       ]`
     );
   }
@@ -335,9 +352,15 @@ export class ShopLocator {
 @content-desc = "diğer samsung uygulamaları" or
 @content-desc = "更多三星的app" or
 @content-desc = "các ứng dụng khác của samsung" or
+@content-desc = "その他のsamsungアプリ" or
+contains(@content-desc, "אפליקציות נוספות של") or
 @content-desc="apps   services"
 ]`
     );
+  }
+
+  get offer() {
+    return $(`//android.view.View[@content-desc = "ofertas"]`);
   }
 
   get customerSupport() {
@@ -366,7 +389,9 @@ export class ShopLocator {
         (contains(@content-desc, 'destek') and contains(@content-desc, 'Çökmüş')) or
         (contains(@content-desc, 'hỗ trợ') and contains(@content-desc, 'Sụp đổ')) or
         (contains(@content-desc, 'שירות לקוחות') and contains(@content-desc, 'Collapsed')) or
-        contains(@content-desc, 'digital service center')
+        (contains(@content-desc, 'カスタマーサポート') and contains(@content-desc, 'Collapsed')) or
+        contains(@content-desc, 'digital service center') or
+        @content-desc = '售后服务'
 
     )
 ])`
@@ -396,7 +421,8 @@ export class ShopLocator {
     @content-desc='หน้าหลักของบริการช่วยเหลือ' or
     @content-desc='Samsung Destek Ana Sayfası' or
     @content-desc='Trang chủ hỗ trợ' or
-    @content-desc="עמוד שירות  " or
+    normalize-space(translate(@content-desc, ' ', ' '))="עמוד שירות" or
+    @content-desc='カスタマーサポート　トップ' or
     @content-desc='Service'
 ]`
     );
@@ -426,7 +452,8 @@ export class ShopLocator {
     @content-desc="三星商城常見問題" or
     @content-desc="Shop FAQs" or
     @content-desc="FAQ Hỗ trợ mua trực tuyến" or
-    @content-desc="שאלות נפוצות – חנות  " or
+    normalize-space(translate(@content-desc, ' ', ' '))="שאלות נפוצות – חנות" or
+    @content-desc="オンラインショップ FAQs" or
     @content-desc="Online Shop FAQs"
 ]`
     );
@@ -454,9 +481,10 @@ export class ShopLocator {
     @content-desc='Contactează-ne' or
     @content-desc='Kontakta oss' or
     @content-desc='ติดต่อเรา' or
-    @content-desc='Bize Ulaşın ' or
+    normalize-space(translate(@content-desc, ' ', ' '))='Bize Ulaşın' or
     @content-desc='Liên Hệ' or
-    @content-desc="יצירת קשר  " or
+    normalize-space(translate(@content-desc, ' ', ' '))="יצירת קשר" or
+    @content-desc='お問い合わせ' or
     @content-desc='Contact'
 ]`
     );
@@ -466,8 +494,70 @@ export class ShopLocator {
     return $(`//*[@class = 'android.view.View' and (@content-desc = 'Services' or @content-desc = 'services')]`);
   }
 
+  get whatsappContact() {
+    return $(`//*[@content-desc = 'Contact Us On Whatsapp']`);
+  }
+
+  get scheduleRepair() {
+    return $(`//*[@content-desc = 'Schedule a Repair']`);
+  }
+
+  get serviceCenterLocator() {
+    return $(`//*[@content-desc = 'Service Center Locator']`);
+  }
+
+  get warrantyInformation() {
+    return $(`//*[@content-desc = 'General Warranty Information']`);
+  }
+
+  get outOfWarrantyRepair() {
+    return $(`//*[@content-desc = 'Out-Of-Warranty Repair']`);
+  }
+
+  get sparePartsCost() {
+    return $(`//*[@content-desc = 'Phone Spare-parts Cost']`);
+  }
+
+  get selfHelpGuide() {
+    return $(`//*[@content-desc = 'Self-help & Guide']`);
+  }
+
   customerSupportSubMenu(subMenu: ShopSubMenu) {
     return this[subMenu];
+  }
+
+  get whatsappContactPage() {
+    return $(
+      `//android.webkit.WebView[contains(@text, 'WhatsApp')] |
+      //android.widget.Image[@content-desc = 'WhatsApp.com']`
+    );
+  }
+
+  get scheduleRepairPage() {
+    return $(`//android.webkit.WebView[@text = 'Queue Management System' or contains(@text, 'Book Appointment')]`);
+  }
+
+  get serviceCenterLocatorPage() {
+    return $(`//android.webkit.WebView[contains(@text, 'Find a Samsung Service Center')]`);
+  }
+
+  get warrantyInformationPage() {
+    return $(`//android.webkit.WebView[contains(@text, 'Samsung Product Warranty Information')]`);
+  }
+
+  get outOfWarrantyRepairPage() {
+    return $(`//android.webkit.WebView[contains(@text, 'Out of Warranty Repair Charges')]`);
+  }
+
+  get sparePartsCostPage() {
+    return $(`//android.webkit.WebView[contains(@text, 'Price of repair parts for Samsung phones')]`);
+  }
+
+  get selfHelpGuidePage() {
+    return $(
+      `//android.webkit.WebView[contains(@text, 'aisearch')] |
+      //android.widget.Button[contains(@text, 'Support')]`
+    );
   }
 
   get studentStorePage() {
@@ -498,7 +588,8 @@ export class ShopLocator {
         @content-desc = "Welcome to Samsung's Education Store" or
         @content-desc = 'EPPLoginEDU' or
         @content-desc = 'Confirma o teu email de estudante' or
-        @content-desc = 'Xác nhận email của bạn'
+        @content-desc = 'Xác nhận email của bạn' or
+        @content-desc = 'メールアドレスを承認する'
       ] |
       //android.widget.TextView[
         contains(@text, 'Eğitim İndirim Programı’na kaydolmak') or
@@ -571,6 +662,10 @@ export class ShopLocator {
  //android.view.View[@content-desc='Live Shop'] |
  //android.widget.Button[contains(@content-desc, 'Live Shop')]`
     );
+  }
+
+  get offerPage() {
+    return new OfferLocator().categoryTabBar;
   }
 
   get moreSamsungAppsPage() {
@@ -703,6 +798,10 @@ export class ShopLocator {
 
   shopMenu(menu: ShopMenu) {
     return this[menu];
+  }
+
+  footerMenuRows(rowLabel: string) {
+    return $$(`//*[./*/android.view.View[@content-desc = "${rowLabel}"]]/*/android.view.View[@content-desc != ""]`);
   }
 
   shopMenuPage(menu: ShopMenuPage) {

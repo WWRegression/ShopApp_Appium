@@ -142,6 +142,7 @@ export interface Site {
     samsungLive?: boolean;
     moreSamsungApps?: boolean;
     customerSupport?: boolean;
+    offer?: boolean;
   };
 }
 

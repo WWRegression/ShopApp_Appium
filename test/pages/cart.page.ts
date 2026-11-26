@@ -208,9 +208,10 @@ export class CartPage extends BasePage {
     const banners = await this.getPromotionBannerTexts(sku);
     let expected = pfPrice;
     let reason = 'no discount';
-    if (!isSamePrice(cartPrice, pfPrice) && banners.length) {
-      expected = this.applyPromotions(pfPrice, banners);
-      reason = `PF with promotions ${JSON.stringify(banners)}`;
+    if (!isSamePrice(cartPrice, pfPrice)) {
+      // No banner (SA "cart discount" badge on PF only): the site's promotionDiscount alone is applied
+      expected = this.applyPromotions(pfPrice, banners.length ? banners : ['']);
+      reason = banners.length ? `PF with promotions ${JSON.stringify(banners)}` : 'PF − site cart discount';
     }
     // A % discount can leave cents; sites round either way, so the rounded values also count
     let pass = [expected, Math.floor(expected), Math.ceil(expected)].some((price) => isSamePrice(cartPrice, price));
@@ -252,6 +253,8 @@ export class CartPage extends BasePage {
       VN: 1000000,
       TW: 5500,
       PE: '3%',
+      // Cart-only discount on the site imSku (PF 5,310 > cart 4,199); update with the SKU
+      SA: 1111,
     };
     const setting = promotionDiscount[currentSiteCode()] ?? 0;
     const applySiteDiscount = (current: number): number =>

@@ -477,7 +477,7 @@ function pageUrlPatterns(page: FragmentPage): string[] {
 }
 
 /** Site gate: `ae/` so CN matches via host `samsung.com.cn/`. */
-function isOnSite(href: string, siteCode: string): boolean {
+export function isOnSite(href: string, siteCode: string): boolean {
   return href.toLowerCase().includes(`${siteCode.toLowerCase()}/`);
 }
 

@@ -232,17 +232,6 @@ export class LoginLocator {
     );
   }
 
-  get ssoAddAccountLogoArea() {
-    return $(
-      `//android.widget.LinearLayout[${SAMSUNG_ACCOUNT_PACKAGE} and contains(@resource-id,"app_logo_parent")]
-      | //android.widget.TextView[${SAMSUNG_ACCOUNT_PACKAGE} and contains(@resource-id,"suc_layout_title")]`
-    );
-  }
-
-  get ssoIdNextButton() {
-    return $(`//android.widget.Button[${SAMSUNG_ACCOUNT_PACKAGE} and contains(@resource-id,"idNextButton")]`);
-  }
-
   get ssoPasswordInput() {
     return $(
       `//android.widget.EditText[${SAMSUNG_ACCOUNT_PACKAGE} and contains(@resource-id,"etSignInPassword")]

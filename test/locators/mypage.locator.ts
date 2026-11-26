@@ -26,7 +26,7 @@ export type SettingsMenu = (typeof SETTINGS_MENUS)[number];
 
 export type MypageMenu = DashboardMenu | ProductMenu | SettingsMenu;
 
-export const STORE_OPTIONS = ['studentStore', 'corporateStore'] as const;
+export const STORE_OPTIONS = ['customerStore', 'studentStore', 'corporateStore', 'vipStore'] as const;
 
 export type StoreOption = (typeof STORE_OPTIONS)[number];
 
@@ -599,28 +599,27 @@ export class MypageLocator {
   get registeredProductsArea() {
     return $(
       `//*[(self::android.widget.ImageView or self::android.view.View) and (
-        @content-desc = 'Registered Products'
-        or @content-desc = 'Registered products'
-        or @content-desc = 'Registrierte Produkte'
-        or @content-desc = 'Produits enregistrés'
-        or @content-desc = 'Prodotti registrati'
-        or @content-desc = 'Productos registrados'
-        or @content-desc = 'Sản phẩm đã đăng ký'
-        or @content-desc = 'Daftarkan produk saya'
-        or @content-desc = 'สินค้าที่ลงทะเบียน'
-        or @content-desc = 'المنتجات المسجّلة'
-        or @content-desc = 'Geregistreerde producten'
-        or @content-desc = 'Zarejestrowane produkty'
-        or @content-desc = 'Produse înregistrate'
-        or @content-desc = 'Produtos Registados'
-        or @content-desc = 'Registrované produkty'
-        or @content-desc = '已註冊產品'
-        or @content-desc = '已登記的產品'
-        or @content-desc = 'Regisztrált termékeim'
-        or @content-desc = '登録済み製品'
-        or @content-desc = 'Produtos Registados'
-        or @content-desc = 'Registrerade produkter'
-        or @content-desc = 'Kayıtlı Ürünler'
+        starts-with(@content-desc, 'Registered Products')
+        or starts-with(@content-desc, 'Registered products')
+        or starts-with(@content-desc, 'Registrierte Produkte')
+        or starts-with(@content-desc, 'Produits enregistrés')
+        or starts-with(@content-desc, 'Prodotti registrati')
+        or starts-with(@content-desc, 'Productos registrados')
+        or starts-with(@content-desc, 'Sản phẩm đã đăng ký')
+        or starts-with(@content-desc, 'Daftarkan produk saya')
+        or starts-with(@content-desc, 'สินค้าที่ลงทะเบียน')
+        or starts-with(@content-desc, 'المنتجات المسجّلة')
+        or starts-with(@content-desc, 'Geregistreerde producten')
+        or starts-with(@content-desc, 'Zarejestrowane produkty')
+        or starts-with(@content-desc, 'Produse înregistrate')
+        or starts-with(@content-desc, 'Produtos Registados')
+        or starts-with(@content-desc, 'Registrované produkty')
+        or starts-with(@content-desc, '已註冊產品')
+        or starts-with(@content-desc, '已登記的產品')
+        or starts-with(@content-desc, 'Regisztrált termékeim')
+        or starts-with(@content-desc, '登録済み製品')
+        or starts-with(@content-desc, 'Registrerade produkter')
+        or starts-with(@content-desc, 'Kayıtlı Ürünler')
       )]`
     );
   }
@@ -767,6 +766,13 @@ export class MypageLocator {
     );
   }
 
+  settingsMenuRows(rowLabel: string) {
+    return $$(
+      `//*[./android.widget.ImageView[@content-desc = "${rowLabel}"]]/android.widget.ImageView[@content-desc != ""]
+      | //*[./android.widget.ImageView[@content-desc = "${rowLabel}"]]/*/android.widget.ImageView[@content-desc != ""]`
+    );
+  }
+
   settingsMenuButton(menu: SettingsMenu) {
     switch (menu) {
       case 'support':
@@ -809,8 +815,8 @@ export class MypageLocator {
 
   subMenuRow(label: string) {
     return $(
-      `//android.view.View[@clickable='true' and normalize-space(@content-desc)="${label}"]
-      | //android.widget.ImageView[@clickable='true' and normalize-space(@content-desc)="${label}"]`
+      `//android.view.View[@clickable='true' and normalize-space(translate(@content-desc, ' ', ' '))="${label}"]
+      | //android.widget.ImageView[@clickable='true' and normalize-space(translate(@content-desc, ' ', ' '))="${label}"]`
     );
   }
 
@@ -875,7 +881,7 @@ export class MypageLocator {
         @content-desc = 'Edit Preferences' or
         @content-desc = 'マーケティングに関する設定(マーケティング通信など)' or
         @content-desc = 'Os meus pedidos' or
-        normalize-space(@content-desc) = 'העדפות שיווקיות' or
+        normalize-space(translate(@content-desc, ' ', ' ')) = 'העדפות שיווקיות' or
         @content-desc = 'Manage Preferences'
       ]`
     );
@@ -885,8 +891,8 @@ export class MypageLocator {
     return $(`//android.widget.ImageView[@content-desc = 'Delete Account']`);
   }
 
-  get cnAccountLogoutButton() {
-    return $(`//android.widget.Button[@content-desc = '退出登录']`);
+  get appAccountPage() {
+    return $(`//android.widget.Button[@content-desc = '退出登录'] | //android.view.View[@content-desc = 'Manage Samsung Account']`);
   }
 
   /** "Settings" row at the bottom of My Page */
@@ -912,6 +918,7 @@ export class MypageLocator {
         @content-desc = 'Ayarlar' or
         @content-desc = 'Definições' or
         @content-desc = 'Beállítások' or
+        @content-desc = 'Setări' or
         @content-desc = 'הגדרות'
       ]`
     );
@@ -973,7 +980,7 @@ export class MypageLocator {
   }
 
   get appTermsMenu() {
-    return $(`//android.view.View[@content-desc = 'Samsungオンラインショップアプリの利用規約']`);
+    return $(`//android.view.View[@content-desc = 'Samsungオンラインショップアプリの利用規約' or @content-desc = 'Terms and Conditions of Sale']`);
   }
 
   get privacyPolicyMenu() {
@@ -1100,6 +1107,7 @@ export class MypageLocator {
         contains(@content-desc, '選擇語言／地區') or
         contains(@content-desc, 'Language / Region') or
         contains(@content-desc, '国/') or
+        contains(@content-desc, '国を選択') or
         contains(@content-desc, 'البلد') or
         contains(@content-desc, 'בחירת מדינה')
       ]`
@@ -1151,6 +1159,7 @@ export class MypageLocator {
         ${desc} = 'education shop' or
         ${desc} = 'education store' or
         ${desc} = 'samsung education store' or
+        ${desc} = 'samsung educationショップ' or
         ${desc} = 'magasin étudiant' or
         ${desc} = 'beneficios estudiantes' or
         ${desc} = 'tienda estudiantes' or
@@ -1185,12 +1194,61 @@ export class MypageLocator {
         ${desc} = 'ร้านค้าสำหรับพนักงานบริษัทคู่ค้าซัมซุง' or
         contains(@content-desc, 'İş ortaklarına özel mağaza') or
         contains(@content-desc, 'Samsung Government EPP Store') or
+        contains(@content-desc, 'Samsung First Responder EPP Store') or
+        contains(@content-desc, 'Samsung Military EPP Store') or
+        contains(@content-desc, 'Neighbour EPP Store') or
         contains(@content-desc, 'Ưu đãi Doanh nghiệp')
       ]`
     );
   }
 
+  get customerStoreOption() {
+    const desc = `translate(@content-desc, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz')`;
+    return $(
+      `//android.widget.ImageView[
+        ${desc} = 'customer' or
+        ${desc} = 'customer store' or
+        ${desc} = 'samsung online store' or
+        ${desc} = 'kundenstore' or
+        ${desc} = 'main store' or
+        ${desc} = 'samsung main store' or
+        ${desc} = 'cliente' or
+        ${desc} = 'tienda oficial' or
+        ${desc} = 'magasin principal' or
+        ${desc} = 'boutique samsung shop' or
+        ${desc} = 'loja samsung shop' or
+        ${desc} = 'sklep samsung.pl' or
+        ${desc} = 'pelanggan' or
+        ${desc} = 'ana mağaza' or
+        ${desc} = 'cửa hàng chính' or
+        ${desc} = 'samsung 網上商店' or
+        ${desc} = '三星商城' or
+        ${desc} = 'samsungオンラインショップ' or
+        ${desc} = 'ร้านค้าสำหรับลูกค้าทั่วไป' or
+        ${desc} = 'المتجر الرئيسي' or
+        normalize-space(translate(@content-desc, ' ', ' ')) = 'العميل'
+      ]`
+    );
+  }
+
+  get vipStoreOption() {
+    return $(`//android.widget.ImageView[translate(@content-desc, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz') = 'vip members']`);
+  }
+
   storeOption(store: StoreOption) {
-    return store === 'studentStore' ? this.studentStoreOption : this.corporateStoreOption;
+    return {
+      customerStore: this.customerStoreOption,
+      studentStore: this.studentStoreOption,
+      corporateStore: this.corporateStoreOption,
+      vipStore: this.vipStoreOption,
+    }[store];
+  }
+
+  get storeOptionRows() {
+    return $$(`//android.widget.ImageView[@content-desc != "" and @content-desc != "Add account"]`);
+  }
+
+  storeOptionByLabel(label: string) {
+    return $(`//android.widget.ImageView[@content-desc = "${label}"]`);
   }
 }

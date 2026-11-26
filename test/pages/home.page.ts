@@ -1,6 +1,6 @@
 import { BasePage } from './base.page';
 import { HomeLocator } from '../locators/home.locator';
-import { switchToNative } from '../helpers/context.helper';
+import { getDetailedWebViewWindows, switchToNative } from '../helpers/context.helper';
 import { parsePoints } from '../helpers/data.helper';
 import { getSiteData } from '../../config/site';
 import {
@@ -107,7 +107,10 @@ export class HomePage extends BasePage {
     await this.selectHeaderIcon('chat');
   }
 
-  /** Chat must open: header title becomes Chat, or a screen without the Home header (UK shows a cookie notice instead of the chat). */
+  /**
+   * Chat must open: header title becomes Chat (a "Samsung" title, JP, is checked by the chat window URL),
+   * or a screen without the Home header (UK shows a cookie notice instead of the chat).
+   */
   async verifyChatOpened(): Promise<void> {
     let actual = 'still on Home';
     const opened = await driver
@@ -116,6 +119,13 @@ export class HomePage extends BasePage {
           if (await this.matchesHeaderTitle('CHAT')) {
             actual = 'chat page';
             return true;
+          }
+          if ((await this.getHeaderTitle()).trim() === 'Samsung') {
+            const chatUrl = (await getDetailedWebViewWindows()).find((page) => page.url.toLowerCase().includes('chat'))?.url;
+            if (chatUrl) {
+              actual = `chat url ${chatUrl.split('?')[0]}`;
+              return true;
+            }
           }
           if (!(await isDisplayedOrFalse(this.headerLocator.headerTitle))) {
             actual = 'screen over Home (no header)';

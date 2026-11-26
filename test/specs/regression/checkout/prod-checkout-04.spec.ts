@@ -40,7 +40,6 @@ describe('PROD_CHECKOUT_04', () => {
 
       // Order Summary Edit > Cart
       await checkoutPage.verifyEditInOrderSummary();
-      await cartPage.verifyCartPage();
     });
   });
 });

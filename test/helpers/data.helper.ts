@@ -348,6 +348,35 @@ export function findFirstSpecialCharIndex(str: string, chars: string[]): number 
   return minIndex;
 }
 
+/**
+ * Arabic spelling of model words on SA / AE_AR names (after normalizeArabic: alef forms unified, no diacritics).
+ * Seen on device: fold, ultra (SA "جالاكسي زد فولد8 ألترا" / "إلترا"), a (SA "جالاكسي إيه 08"), s (SA "إس 26" / "اس 25"),
+ * edge (SA "اس 25 ادج"), flip. The rest are the usual spellings, not yet seen.
+ */
+const ARABIC_MODEL_WORDS: Record<string, string> = {
+  galaxy: 'جالاكسي',
+  z: 'زد',
+  fold: 'فولد',
+  ultra: 'الترا',
+  a: 'ايه',
+  flip: 'فليب',
+  s: 'اس',
+  tab: 'تاب',
+  watch: 'ووتش|واتش',
+  buds: 'بادز',
+  ring: 'رينج|رينغ',
+  pro: 'برو',
+  plus: 'بلس',
+  edge: 'ادج|ايدج',
+  classic: 'كلاسيك',
+  book: 'بوك',
+};
+
+/** Unifies alef forms and drops diacritics/tatweel, so "ألترا" and "الترا" compare equal. */
+function normalizeArabic(text: string): string {
+  return text.replace(/[أإآٱ]/g, 'ا').replace(/[ً-ٰٟـ]/g, '');
+}
+
 export function normalizeProductName(rawProductData: string | null | undefined): string {
   if (!rawProductData) return '';
 
@@ -405,6 +434,16 @@ export function normalizeProductName(rawProductData: string | null | undefined):
     productName = filteredLines[0].toLowerCase().trim();
   }
 
+  // SA / AE_AR Arabic model words to English, so PF "جالاكسي إس 26 إلترا" compares with BC "Galaxy S26 Ultra"
+  productName = normalizeArabic(productName)
+    .split(' ')
+    .map((word) => {
+      const [, letters = '', rest = ''] = word.match(/^(\p{Script=Arabic}+)(.*)$/u) ?? [];
+      const english = Object.keys(ARABIC_MODEL_WORDS).find((key) => ARABIC_MODEL_WORDS[key].split('|').includes(letters));
+      return english ? english + rest : word;
+    })
+    .join(' ');
+
   let normalizedName = productName
     .replace(/&#39;|&apos;|&#x27;/gi, "'")
     .replace(/&#34;|&quot;/gi, '"')
@@ -450,28 +489,6 @@ export function productNameMatches(expected: string | null | undefined, actual: 
 }
 
 /**
- * Arabic spelling of keyword words on SA / AE_AR PF cards and search suggestions (after normalizeArabic: alef forms unified, no diacritics).
- * Seen on device: fold, ultra (SA "جالاكسي زد فولد8 ألترا" / "إلترا"), a (SA "جالاكسي إيه 08"), s (SA "إس 26" / "اس 25"),
- * edge (SA "اس 25 ادج"), flip. The rest are the usual spellings, not yet seen.
- */
-const ARABIC_KEYWORD_WORDS: Record<string, string> = {
-  fold: 'فولد',
-  ultra: 'الترا',
-  a: 'ايه',
-  flip: 'فليب',
-  s: 'اس',
-  tab: 'تاب',
-  watch: 'ووتش|واتش',
-  buds: 'بادز',
-  ring: 'رينج|رينغ',
-  pro: 'برو',
-  plus: 'بلس',
-  edge: 'ادج|ايدج',
-  classic: 'كلاسيك',
-  book: 'بوك',
-};
-
-/**
  * True when the text (product name, suggestion, …) contains every word of the keyword; "galaxy" and the series letter "z" are not required.
  * "Galaxy Z Fold8 Ultra" → fold8 + ultra, "Galaxy Z Flip8" → flip8, "Galaxy S26 Ultra" → s26 + ultra.
  * A word also matches its Arabic spelling (SA/AE_AR): "جالاكسي زد فولد8 ألترا", "جالاكسي إيه 08", suggestion "اس 26".
@@ -493,17 +510,12 @@ export function matchesKeyword(value: string, keyword: string): boolean {
       : text.includes(token);
     if (found) return true;
     // Arabic keyword word → its English word on an English card: "اس" → "s" in "galaxy s25"
-    const english = Object.keys(ARABIC_KEYWORD_WORDS).find((word) => ARABIC_KEYWORD_WORDS[word].split('|').includes(token));
+    const english = Object.keys(ARABIC_MODEL_WORDS).find((word) => ARABIC_MODEL_WORDS[word].split('|').includes(token));
     if (english) return new RegExp(`\\b${english}(?![a-z])`).test(text);
     const [, letters, digits, plus] = token.match(/^([a-z]*)(\d*)(\+?)$/) ?? [];
-    const arabic = letters !== undefined ? ARABIC_KEYWORD_WORDS[letters] : undefined;
+    const arabic = letters !== undefined ? ARABIC_MODEL_WORDS[letters] : undefined;
     if (!arabic || (!letters && !digits)) return false;
     // "fold8" → "فولد8" / "فولد 8", "s26+" → "إس 26+", "s2" → "إس 26"
     return new RegExp(`(?:${arabic})${digits ? `\\s?${digits}` : ''}${plus ? '\\d*\\+' : ''}`).test(text);
   });
-}
-
-/** Unifies alef forms and drops diacritics/tatweel, so "ألترا" and "الترا" compare equal. */
-function normalizeArabic(text: string): string {
-  return text.replace(/[أإآٱ]/g, 'ا').replace(/[ً-ٰٟـ]/g, '');
 }

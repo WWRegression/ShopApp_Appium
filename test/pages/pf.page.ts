@@ -1,3 +1,4 @@
+import sharp from 'sharp';
 import { BasePage } from './base.page';
 import { PfLocator } from '../locators/pf.locator';
 import { BcLocator } from '../locators/bc.locator';
@@ -70,7 +71,8 @@ const PF_FIRST_EXCLUDE_KEYWORDS = [
   'esaurito',
   'agotado',
   '缺货',
-  '+',
+  // Set cards "Galaxy S26 + Buds"; a model name such as "Galaxy S26+" has no space before +
+  ' + ',
   're-newed',
   'change zip code',
 ];
@@ -124,6 +126,10 @@ export class PfPage extends BasePage {
         if (!this.matchPfCard(text, query)) {
           continue;
         }
+        if (query.mode === 'first' && query.exclude && (await this.isPriceGrayed(card))) {
+          console.log(`[selectPfCard] skipped "${name}": price grayed (out of stock)`);
+          continue;
+        }
         console.log(`[selectPfCard] name="${name}"`);
         await driver.pause(1000);
         const image = this.pflocator.pfCardImage(card);
@@ -162,6 +168,44 @@ export class PfPage extends BasePage {
       rejected.forEach((line) => console.log(`[getFirstCardPrice]    not a card: ${line}`));
     }
     return price;
+  }
+
+  /**
+   * Out of stock without a label (SA): every price line above Buy is drawn light gray, a discount price stays black.
+   * The price area is a price node when the card has one, else the gap between the last node above Buy (storage chip) and Buy.
+   */
+  private async isPriceGrayed(card: WebdriverIO.Element): Promise<boolean> {
+    const button = card.$('.//android.widget.Button');
+    if (!(await isDisplayedOrFalse(button))) {
+      return false;
+    }
+    const cardBox = await driver.getElementRect(card.elementId);
+    const buttonTop = Math.round((await driver.getElementRect(await button.elementId)).y);
+    let top = Math.round(cardBox.y);
+    for (const node of await card.$$('.//*[@content-desc != ""]').getElements()) {
+      const box = await driver.getElementRect(node.elementId);
+      const bottom = Math.round(box.y + box.height);
+      if (bottom > buttonTop) continue;
+      if (isPriceLabel((await node.getAttribute('content-desc')) ?? '')) {
+        top = Math.round(box.y);
+        break;
+      }
+      top = Math.max(top, bottom);
+    }
+    const png = Buffer.from(await driver.takeScreenshot(), 'base64');
+    const { width = 0 } = await sharp(png).metadata();
+    const left = Math.max(0, Math.round(cardBox.x));
+    top = Math.max(0, top);
+    const region = { left, top, width: Math.min(Math.round(cardBox.width), width - left), height: buttonTop - top };
+    if (region.width <= 0 || region.height <= 0) {
+      return false;
+    }
+    // stats() reads the input image, so the cropped area is encoded first
+    const area = await sharp(png).extract(region).greyscale().png().toBuffer();
+    const { channels } = await sharp(area).stats();
+    console.log(`[isPriceGrayed] darkest=${channels[0].min} region=${JSON.stringify(region)}`);
+    // Black price ~0, grayed ~140; an area with no text (card clipped at the top) stays above 200
+    return channels[0].min > 100 && channels[0].min < 200;
   }
 
   /** desc and product name of a PF card; the name is the title view when the card has one (UK), else the desc. */

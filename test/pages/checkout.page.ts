@@ -1,6 +1,7 @@
 /// <reference lib="dom" />
 
 import { BasePage } from './base.page';
+import { CartPage } from './cart.page';
 import { CheckoutLocator, CHECKOUT_FORMS, INVALID_FIELD_SELECTOR, AUTO_CHECK_CHECKBOX_SELECTOR } from '../locators/checkout.locator';
 import { prepareWebViewPage } from '../helpers/context.helper';
 import { getSiteData as getSite } from '../../config/site';
@@ -460,6 +461,8 @@ export class CheckoutPage extends BasePage {
   async fillContactInfo(formId: CheckoutFormId, overrides?: Partial<LoadedSite['customer']>): Promise<void> {
     await this.waitForFormFields(formId);
     const data = { ...getSite().customer, ...overrides };
+    // Type first: the number is checked against it (PE "DNI" default rejects the passport number)
+    await this.selectDocumentType(formId, data.documentType);
     await this.fillFormFields(formId, [
       // CN has a single full-name field, TW names the purchaser fields
       [data.firstName, ['firstname', 'fullname', 'purchaserfirstname']],
@@ -476,13 +479,18 @@ export class CheckoutPage extends BasePage {
     const formId: CheckoutFormId = 'app-checkout-identification';
     const site = getSite();
     await this.waitForFormFields(formId);
-    // The type select starts with a default (ES "NIF/NIE"), so fillFormFields would skip it
-    const typeField = (await this.getFieldDescriptors(formId)).find((d) => d.key === 'identificationtype' && d.visible);
-    if (typeField && site.customer.documentType) {
-      await this.fillSelectField(this.locator.fieldsIn(formId)[typeField.index], site.customer.documentType);
-    }
+    await this.selectDocumentType(formId, site.customer.documentType);
     await this.fillFormFields(formId, [[site.checkout?.fiscalCode, ['fiscalcode']]]);
     console.log(`[fillIdentificationInfo] type=${site.customer.documentType} fiscalCode=${site.checkout?.fiscalCode}`);
+  }
+
+  /** Selects the document type; the select starts with a default (ES "NIF/NIE", PE "DNI"), so fillFormFields would skip it. */
+  private async selectDocumentType(formId: CheckoutFormId, documentType: string | undefined): Promise<void> {
+    const typeField = (await this.getFieldDescriptors(formId)).find((d) => d.key === 'identificationtype' && d.visible);
+    if (typeField && documentType) {
+      await this.fillSelectField(this.locator.fieldsIn(formId)[typeField.index], documentType, true);
+      console.log(`[selectDocumentType] ${formId} type=${documentType}`);
+    }
   }
 
   /** Fills the delivery address fields with the site shipping data; a preselected saved address is used as it is. */
@@ -1030,10 +1038,11 @@ export class CheckoutPage extends BasePage {
     }
   }
 
-  /** Opens View Order and clicks its Edit, which leaves checkout for the cart; the caller verifies the cart. */
+  /** Opens View Order, clicks its Edit and verifies it leaves checkout for the cart. */
   async verifyEditInOrderSummary(): Promise<void> {
-    // CN has no Order Summary section
+    // CN has no Order Summary section, so neither the Edit nor the cart check
     if (getSite().siteCode === 'CN') {
+      console.log('[verifyEditInOrderSummary] CN has no Order Summary, skipped');
       return;
     }
 
@@ -1045,6 +1054,7 @@ export class CheckoutPage extends BasePage {
       console.log('[verifyEditInOrderSummary] Order Summary Edit clicked');
       await clickIfDisplayed(this.locator.leaveCheckoutConfirmButton, 2000);
     }
+    await new CartPage().verifyCartPage();
   }
 
   /** Clicks Back on the "Are you sure you want to go?" popup that Back from checkout opens. */

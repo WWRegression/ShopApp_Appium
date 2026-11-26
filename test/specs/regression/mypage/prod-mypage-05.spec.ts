@@ -9,6 +9,7 @@ describe('PROD_MYPAGE_05', () => {
     await runOrSkip.call(this, 'PROD_MYPAGE_05', async (site) => {
       await mypagePage.prepareMypage();
       await mypagePage.verifySupportBelowProductsArea();
+      await mypagePage.verifySettingsMenuCount(site);
 
       for (const menu of mypagePage.getAvailableSettingsMenus(site)) {
         const menuLabel = await mypagePage.selectSettingsMenu(menu);

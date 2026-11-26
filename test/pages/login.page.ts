@@ -333,8 +333,8 @@ export class LoginPage extends BasePage {
 
       step = 'email input';
       await setElementValue(this.locator.ssoEmailInput, email, { timeout: 5000 });
-      await clickIfDisplayed(this.locator.ssoAddAccountLogoArea, 5000);
-      await clickElement(this.locator.ssoIdNextButton, { timeout: 5000 });
+      // Enter submits the email like Next, and the autocomplete list cannot cover it
+      await driver.pressKeyCode(KEYCODE_ENTER);
 
       step = 'pw input';
       await setElementValue(this.locator.ssoPasswordInput, pw, { timeout: 5000 });

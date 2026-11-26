@@ -1,11 +1,12 @@
 import { BasePage } from './base.page';
 import { OnboardingPage } from './onboarding.page';
-import { ShopLocator, ShopCategory, type ShopMenu, type ShopMenuPage, type ShopSubMenu } from '../locators/shop.locator';
+import { SHOP_SUB_MENUS, ShopLocator, ShopCategory, type ShopMenu, type ShopMenuPage, type ShopSubMenu } from '../locators/shop.locator';
 import type { LoadedSite } from '../../config/site';
-import { flingToStart, scrollDown, swipeByBoundary, scrollByBoundary, tapAtCoordinates } from '../helpers/gesture.helper'
+import { flingToStart, flingToEnd, scrollDown, swipeByBoundary, scrollByBoundary, tapAtCoordinates } from '../helpers/gesture.helper'
 import {
   switchToNative,
   getDetailedWebViewWindows,
+  isOnSite,
   targetPackage,
 } from '../helpers/context.helper';
 import { closeExternalBrowserIfOpen, forceStopPackage, getBrowserPages } from '../helpers/device.helper';
@@ -26,10 +27,10 @@ export type { ShopMenu };
 const MORE_SAMSUNG_APPS = [
   { labels: ['Smart Switch'], packageName: 'com.sec.android.easyMover' },
   { labels: ['SmartThings'], packageName: 'com.samsung.android.oneconnect' },
-  { labels: ['Samsung Health', '三星健康'], packageName: 'com.sec.android.app.shealth' },
+  { labels: ['Samsung Health', '三星健康', 'Samsung Health (S Health)'], packageName: 'com.sec.android.app.shealth' },
   { labels: ['Bixby'], packageName: 'com.samsung.android.bixby.agent' },
   { labels: ['Samsung Wallet', '三星钱包'], packageName: 'com.samsung.android.spay' },
-  { labels: ['Samsung Browser', '三星浏览器', '三星瀏覽器'], packageName: 'com.sec.android.app.sbrowser' },
+  { labels: ['Samsung Browser', '三星浏览器', '三星瀏覽器', 'Samsung ブラウザ'], packageName: 'com.sec.android.app.sbrowser' },
   { labels: ['Galaxy Store', '三星应用商店'], packageName: 'com.sec.android.app.samsungapps' },
   { labels: ['PENUP'], packageName: 'com.sec.penup' },
   { labels: ['Samsung Members', '盖乐世社区'], packageName: 'com.samsung.android.voc' },
@@ -40,7 +41,7 @@ const MORE_SAMSUNG_APPS = [
   },
   { labels: ['Samsung Notes'], packageName: 'com.samsung.android.app.notes' },
   { labels: ['Samsung Pass'], packageName: 'com.samsung.android.samsungpass' },
-  { labels: ['Samsung Cloud', '三星云', '三星雲端'], packageName: 'com.samsung.android.scloud' },
+  { labels: ['Samsung Cloud', '三星云', '三星雲端', 'Samsungクラウド'], packageName: 'com.samsung.android.scloud' },
   {
     labels: [
       'Find My Mobile',
@@ -64,6 +65,8 @@ const MORE_SAMSUNG_APPS = [
       'ค้นหาโทรศัพท์ส่วนตัว',
       'Cihazımı Bul',
       'Tìm di động của bạn',
+      'אתר את הנייד שלי',
+      '端末リモート追跡',
     ],
     packageName: 'com.samsung.android.fmm',
   },
@@ -112,21 +115,28 @@ const MORE_SAMSUNG_APPS = [
       'Grup Paylaşımı',
       'Chia sẻ nhóm',
       'Berbagi Grup',
+      'グループ共有',
     ],
     packageName: 'groupSharing',
   },
 ] as const;
 
 /** URL path of menus that open inside the app WebView, where the native tree shows no page text (e.g. UK). Same English paths in every country. */
-export const SHOP_MENU_URL_PATHS: Partial<Record<ShopMenuPage, string>> = {
-  samsungCarePlus: '/samsung-care-plus',
-  samsungLive: '/samsung-live',
-  supportHome: '/support/',
-  contact: '/support/contact',
-  shopQnA: '/shop-faq',
+export const SHOP_MENU_URL_PATHS: Partial<Record<ShopMenuPage, string[]>> = {
+  samsungCarePlus: ['/samsung-care-plus'],
+  // CA opens /live-shopping
+  samsungLive: ['/samsung-live', '/live-shopping'],
+  supportHome: ['/support/'],
+  contact: ['/support/contact'],
+  shopQnA: ['/shop-faq'],
+  // HK_EN Partnership Store opens a WebView sign-in page with no store name in the native tree
+  corporateStore: ['/multistore/', 'api.id.me/'],
+  // US EPP stores open the ID.me sign-in
+  studentStore: ['api.id.me/'],
+  scheduleRepair: ['/bookappointment'],
+  outOfWarrantyRepair: ['/out-of-warranty-repair-charges'],
+  sparePartsCost: ['/spare-part-pricing-list-for-repair'],
 };
-
-const CUSTOMER_SUPPORT_SUB_MENUS: ShopSubMenu[] = ['supportHome', 'shopQnA', 'contact', 'services'];
 
 type CustomerSupportItem = { label: string; subMenu?: ShopSubMenu };
 
@@ -141,11 +151,11 @@ const STORE_PACKAGES = [
 /** Same-meaning words between a menu and its page. Landing URLs stay English (`/shop-faq`, `/support/contact`) — do not add per-country labels here. */
 export const SAME_MENU_WORDS = [
   ['inbox', 'notification', 'notificações', 'notificação', 'הודעות', 'התראות'],
-  ['interest', 'category', 'like', 'intérêt', 'catégorie', 'zajm', 'thich', '兴趣', '興趣', 'erdeklod', 'zainteres', 'interes', 'สนใจ'],
-  ['cookie', 'privacy', 'témoin', 'خصوصية', 'datenschutz', 'donnée', 'privasi', 'soukrom', 'confidential', 'rieng', '隐私', '隱私', '私隱', 'adatved', 'suti', 'prywatn', 'คุกกี้', 'ส่วนตัว'],
-  ['contact', 'اتصل', 'hubungi', 'kontakt', 'lien', '联系', '聯絡', 'ติดต่อ'],
+  ['interest', 'category', 'like', 'intérêt', 'catégorie', 'zajm', 'thich', '兴趣', '興趣', 'erdeklod', 'zainteres', 'interes', 'สนใจ', 'עניי'],
+  ['cookie', 'privacy', 'témoin', 'خصوصية', 'datenschutz', 'donnée', 'privasi', 'soukrom', 'confidential', 'rieng', '隐私', '隱私', '私隱', 'adatved', 'suti', 'prywatn', 'คุกกี้', 'ส่วนตัว', 'integritet'],
+  ['contact', 'اتصل', 'hubungi', 'kontakt', 'lien', '联系', '聯絡', 'ติดต่อ', 'ulas'],
   ['legal', 'قانونية', 'rechtlich', 'utilisation', 'pravni', 'phap', '法律', 'jogi', 'prawn', 'juridic', 'utilizare', 'กฎหมาย', 'กฏหมาย', '服务条款'],
-  ['term', 'condition', 'podmink', 'bedingung', 'khoan', '条款', '條款', 'feltetel', 'warunk', 'regulamin', 'conditii', 'ข้อกำหนด', 'เงื่อนไข', 'tnc'],
+  ['term', 'condition', 'podmink', 'bedingung', 'khoan', '条款', '條款', 'feltetel', 'warunk', 'regulamin', 'conditii', 'ข้อกำหนด', 'เงื่อนไข', 'tnc', 'شروط', 'villkor', 'תנאי'],
   ['license', 'licence', 'رخصة', 'licenc', 'ใบอนุญาต'],
   ['version', 'verze', 'phien', '版本', 'verzio', 'wersja', 'versiun', 'เวอร์ชัน', 'เวอร์ชั่น'],
 ];
@@ -277,17 +287,27 @@ export class ShopPage extends BasePage {
     const currentPackage = await driver.getCurrentPackage().catch(() => '');
     if (currentPackage !== targetPackage()) {
       names.push(currentPackage);
-      const urlBar = this.headerLocator.browserUrlBar;
-      const browserUrl =
-        ((await urlBar.getText().catch(() => '')) ||
-          (await urlBar.getAttribute('text').catch(() => '')) ||
-          (await getElementLabel(urlBar))) ??
-        '';
-      if (browserUrl.trim()) {
-        names.push(browserUrl.trim().split('?')[0]);
+      const browserUrl = await this.getBrowserUrl();
+      if (browserUrl) {
+        names.push(browserUrl);
       }
     }
     return names;
+  }
+
+  /** URL shown in the Chrome address bar (without query); empty when Chrome is not in front. */
+  private async getBrowserUrl(): Promise<string> {
+    const urlBar = this.headerLocator.browserUrlBar;
+    // isExisting does not wait, so a missing bar costs no implicit wait
+    if (!(await urlBar.isExisting())) {
+      return '';
+    }
+    const browserUrl =
+      ((await urlBar.getText().catch(() => '')) ||
+        (await urlBar.getAttribute('text').catch(() => '')) ||
+        (await getElementLabel(urlBar))) ??
+      '';
+    return browserUrl.trim().split('?')[0] ?? '';
   }
 
   /** Shop tab -> L0 category -> L1 subcategory, down to the PF list. */
@@ -444,6 +464,32 @@ export class ShopPage extends BasePage {
     return (Object.keys(menuList) as ShopMenu[]).filter((menu) => menuList[menu]);
   }
 
+  /** The Shop footer must have as many menu rows as shopMenuList enables — catches menus added to the app (e.g. AE Samsung Live). */
+  async verifyShopMenuCount(site: LoadedSite): Promise<void> {
+    await switchToNative();
+    const expected = this.getShopMenus(site);
+    await flingToEnd();
+    const known: string[] = [];
+    for (const menu of expected) {
+      if (await this.shoplocator.shopMenu(menu).isExisting()) {
+        known.push(await getElementLabel(this.shoplocator.shopMenu(menu)));
+      }
+    }
+    let labels: string[] = [];
+    if (known.length) {
+      for (const row of await this.shoplocator.footerMenuRows(known[0])) {
+        labels.push((await row.getAttribute('content-desc')) ?? '');
+      }
+    }
+    // The country row of multi-country apps is in the same footer but is not a menu
+    const countryRow = (await getElementLabel(this.shoplocator.countryMenu)).toLowerCase();
+    labels = labels.filter((label) => label.trim().toLowerCase() !== countryRow);
+    const unexpected = labels.filter((label) => !known.some((name) => name.toLowerCase() === label.toLowerCase()));
+    const pass = labels.length === expected.length && !unexpected.length;
+    console.log(`[verifyShopMenuCount] expected=${expected.length} [${expected.join(', ')}] actual=${labels.length} [${labels.join(', ')}] unexpected=[${unexpected.join(', ')}] result=${pass ? 'PASS' : 'FAIL'}`);
+    markFailed([{ label: 'Shop menus differ from site data', pass, detail: `expected ${expected.length}, actual ${labels.length}, not in data: ${unexpected.join(', ') || 'none'}` }], 'verifyShopMenuCount');
+  }
+
   /** Scrolls until the menu is visible and taps it; false (recorded as a failure) when the menu is not on Shop. */
   async selectShopMenu(menu: ShopMenu): Promise<boolean> {
     await switchToNative();
@@ -457,7 +503,8 @@ export class ShopPage extends BasePage {
   /** The landing page is shown natively, or the app WebView opened the menu's URL. */
   async verifyShopMenuPage(menu: ShopMenuPage): Promise<void> {
     await switchToNative();
-    const urlPath = SHOP_MENU_URL_PATHS[menu];
+    const urlPaths = SHOP_MENU_URL_PATHS[menu] ?? [];
+    const siteCode = currentSiteCode();
     let actual = 'not shown';
     const shown = await driver
       .waitUntil(
@@ -466,17 +513,29 @@ export class ShopPage extends BasePage {
             actual = 'native page';
             return true;
           }
-          const url = urlPath && (await getDetailedWebViewWindows()).find((window) => window.url.includes(urlPath))?.url;
+          if (!urlPaths.length) {
+            return false;
+          }
+          // IN support pages open in Chrome instead of the app WebView
+          const urls = [await this.getBrowserUrl(), ...(await getDetailedWebViewWindows()).map((window) => window.url)];
+          const pathMatched = urls.filter((url) => urlPaths.some((path) => url.includes(path)));
+          // A samsung.com page must be this site's (CN once opened the /sec/ support page); language sites may use the base country page (AE_AR → /ae/)
+          const url = pathMatched.find(
+            (href) => !href.includes('samsung.com') || isOnSite(href, siteCode) || isOnSite(href, siteCode.split('_')[0])
+          );
           if (url) {
             actual = url.split('?')[0] ?? url;
             return true;
+          }
+          if (pathMatched[0]) {
+            actual = `other site page ${pathMatched[0].split('?')[0]}`;
           }
           return false;
         },
         { timeout: 10000, interval: 1000 }
       )
       .then(() => true, () => false);
-    console.log(`[verifyShopMenuPage] menu=${menu} expected=${menu}Page${urlPath ? ` or ${urlPath}` : ''} actual=${actual} result=${shown ? 'PASS' : 'FAIL'}`);
+    console.log(`[verifyShopMenuPage] menu=${menu} expected=${menu}Page${urlPaths.length ? ` or ${urlPaths.join(' or ')}` : ''} actual=${actual} result=${shown ? 'PASS' : 'FAIL'}`);
     markFailed([{ label: `${menu}: landing page not shown`, pass: shown, detail: actual }], 'verifyShopMenuPage');
   }
 
@@ -487,9 +546,10 @@ export class ShopPage extends BasePage {
       .catch(() => undefined);
     const items: CustomerSupportItem[] = [];
     for (const element of await this.shoplocator.customerSupportItems) {
-      const label = ((await element.getAttribute('content-desc')) ?? '').trim();
-      if (label) {
-        items.push({ label, subMenu: await this.findCustomerSupportSubMenu(label) });
+      // Raw label is kept for the click: some items end with spaces (TR, IL)
+      const label = (await element.getAttribute('content-desc')) ?? '';
+      if (label.trim()) {
+        items.push({ label, subMenu: await this.findCustomerSupportSubMenu(label.trim()) });
       }
     }
     console.log(`[getCustomerSupportItems] [ ${items.map((item) => `${item.label}=${item.subMenu ?? 'unmapped'}`).join(', ')} ]`);
@@ -498,7 +558,7 @@ export class ShopPage extends BasePage {
 
   /** Sub-menu whose locator matches the item with this label on screen. */
   private async findCustomerSupportSubMenu(label: string): Promise<ShopSubMenu | undefined> {
-    for (const subMenu of CUSTOMER_SUPPORT_SUB_MENUS) {
+    for (const subMenu of SHOP_SUB_MENUS) {
       const element = this.shoplocator.customerSupportSubMenu(subMenu);
       if ((await element.isExisting()) && ((await element.getAttribute('content-desc')) ?? '').trim() === label) {
         return subMenu;
@@ -535,7 +595,8 @@ export class ShopPage extends BasePage {
     isListGone: () => Promise<boolean>,
     acceptedNames: readonly string[] = []
   ): Promise<void> {
-    const words = [...getMenuWords(menuName), ...acceptedNames.map((name) => name.toLowerCase())];
+    // Folded like the page name, so Japanese voiced marks (プ → フ) still match
+    const words = [...getMenuWords(menuName), ...acceptedNames.map(foldAccents)];
     const listGone = await isListGone();
     const { pass, actual } = listGone
       ? await this.waitForPageContaining(words)
@@ -544,17 +605,14 @@ export class ShopPage extends BasePage {
     markFailed([{ label: `sub-menu page not opened: ${menuName}`, pass, detail: actual }], 'verifyDetailPageOpened');
   }
 
-  /** The page opened from a Customer Support item: its sub-menu page locator, or a page containing its name for other items (IN Online Support icons). */
+  /** The page opened from a Customer Support item; an item not in SHOP_SUB_MENUS fails as a menu new to the app. */
   async verifyCustomerSupportPage(item: CustomerSupportItem): Promise<void> {
-    if (item.subMenu) {
-      await this.verifyShopMenuPage(item.subMenu);
+    if (!item.subMenu) {
+      console.log(`[verifyCustomerSupportPage] item="${item.label}" expected=mapped sub-menu actual=unmapped result=FAIL`);
+      markFailed([{ label: `unmapped Customer Support item: ${item.label}`, pass: false }], 'verifyCustomerSupportPage');
       return;
     }
-    await this.verifyDetailPageOpened(item.label, () =>
-      driver
-        .waitUntil(async () => (await this.shoplocator.customerSupportItems.length) === 0, { timeout: 10000, interval: 500 })
-        .then(() => true, () => false)
-    );
+    await this.verifyShopMenuPage(item.subMenu);
   }
 
   /** External browser/app is closed, otherwise Android Back (skipped when already on Shop). */
