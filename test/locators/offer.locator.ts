@@ -22,7 +22,7 @@ export const ALL_OFFERS_TAB_LABELS = [
   'All categories',
 ];
 /* end of category tab labels -------------------------------------------------------------*/
-
+ 
 export class OfferLocator {
 /* rtb banner: shown at the top of Offers -------------------------------------------------------------*/
   get rtbItem() {
@@ -31,42 +31,44 @@ export class OfferLocator {
       | //android.widget.ScrollView/android.view.View[@clickable = 'true' and @content-desc != ''])[1]`
     );
   }
-
+ 
   /** One Button per RTB under the banner; content-desc = RTB title */
   get rtbIndicators() {
     return $$(`//android.widget.ScrollView//android.view.View[@scrollable = 'true']/../following-sibling::android.widget.Button`);
   }
 /* end of rtb banner -------------------------------------------------------------*/
-
+ 
 /* category tabs: HorizontalScrollView, or a plain row when the tabs fit the screen (3 tabs, SG) -------------------------------------------------------------*/
   get categoryTabBar() {
     const firstTab = ALL_OFFERS_TAB_LABELS.map((label) => `starts-with(@content-desc, '${label}')`).join(' or ');
+    // A plain row never holds the page scroll: the view around the page and the bottom bar does, and on RO
+    // its bottom bar tab "Oferte\\nFila 3 din 5" looks like the first category tab, so it would be taken as the row
     return $(
       `(//android.widget.HorizontalScrollView
-      | //android.view.View[android.view.View[@clickable = 'true' and contains(@content-desc, '\n') and (${firstTab})]])[1]`
+      | //android.view.View[not(.//android.widget.ScrollView)][android.view.View[@clickable = 'true' and contains(@content-desc, '\n') and (${firstTab})]])[1]`
     );
   }
-
-  /** content-desc = "<name>\\nTab N of M" */
+ 
+  /** content-desc = "<name>\\nTab N of M"; a banner or a button in the row has no "Tab N of M" */
   get categoryTabs() {
-    return this.categoryTabBar.$$(`.//android.view.View[@clickable = 'true']`);
+    return this.categoryTabBar.$$(`.//android.view.View[@clickable = 'true' and contains(@content-desc, '\n')]`);
   }
-
+ 
   categoryTab(name: string) {
     return this.categoryTabBar.$(`.//android.view.View[@clickable = 'true' and starts-with(@content-desc, '${name}')]`);
   }
-
+ 
   get selectedCategoryTab() {
     return this.categoryTabBar.$(`.//android.view.View[@selected = 'true']`);
   }
 /* end of category tabs -------------------------------------------------------------*/
-
+ 
 /* offer contents: content block below the category tabs -------------------------------------------------------------*/
   get offerContents() {
     return $(`//android.widget.ScrollView/android.view.View[last()]//*[@clickable = 'true']`);
   }
 /* end of offer contents -------------------------------------------------------------*/
-
+ 
 /* t&c: when opened, header and content are one view whose content-desc starts with the header -------------------------------------------------------------*/
   get tncSection() {
     const label = [
@@ -100,13 +102,13 @@ export class OfferLocator {
       .join(' or ');
     return $(`//android.view.View[${label}]`);
   }
-
+ 
   /** Two levels down, as a scoped XPath starts at the row itself */
   get tncContent() {
     return this.tncSection.$('./*/*');
   }
 /* end of t&c -------------------------------------------------------------*/
-
+ 
 /* empty / error page: shown when there is no offer or a redirect fails -------------------------------------------------------------*/
   get errorPage() {
     return $(
@@ -122,7 +124,7 @@ export class OfferLocator {
       | //android.view.View[@content-desc = 'Tenemos algunos inconvenientes. Puedes intentar nuevamente en unos segundos.']`
     );
   }
-
+ 
   get noOngoingOffers() {
     return $(
       `//android.widget.ScrollView//android.widget.ImageView[@clickable = 'false' and (

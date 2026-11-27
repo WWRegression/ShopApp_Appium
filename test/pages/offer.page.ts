@@ -193,25 +193,49 @@ export class OfferPage extends ShopPage {
 
   /** Names of every category tab, collected while scrolling the tab row. */
   async getCategoryTabNames(): Promise<string[]> {
-    const names: string[] = [];
-    for (let attempt = 0; attempt < 4; attempt++) {
-      const before = names.length;
-      const count = await this.locator.categoryTabs.length;
-      for (let index = 0; index < count; index++) {
-        const name = await this.getCategoryTabName(this.locator.categoryTabs[index]);
-        if (name && !names.includes(name)) {
-          names.push(name);
-        }
-      }
-      // Nothing new after a scroll means the end of the row
-      if (names.length === before) {
-        break;
-      }
-      await scrollByElement(this.locator.categoryTabBar, 'right', 0.8);
+  const names: string[] = [];
+  let total = 0;
+  let stalls = 0;
+  let direction: 'left' | 'right' | undefined;
+
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const before = names.length;
+    const count = await this.locator.categoryTabs.length;
+
+    if (!direction && count > 1) {
+      const first = await this.locator.categoryTabs[0].getLocation();
+      const last = await this.locator.categoryTabs[count - 1].getLocation();
+      direction = first.x > last.x ? 'left' : 'right';
     }
-    console.log(`[getCategoryTabNames] ${names.length} tabs: ${JSON.stringify(names)}`);
-    return names;
+
+    for (let index = 0; index < count; index++) {
+      const tab = this.locator.categoryTabs[index];
+      if (!total) {
+        // "Featured\nعلامة التبويب 1 من 6" -> 6
+        const desc = (await tab.getAttribute('content-desc')) ?? '';
+        total = Number(desc.match(/(\d+)\s*$/)?.[1] ?? 0);
+      }
+      const name = await this.getCategoryTabName(tab);
+      if (name && !names.includes(name)) names.push(name);
+    }
+
+    if (total && names.length >= total) break;
+
+    stalls = names.length === before ? stalls + 1 : 0;
+    if (stalls >= 2) break;
+
+    const bar = await this.locator.categoryTabBar;
+    await driver.execute('mobile: scrollGesture', {
+      elementId: bar.elementId,
+      direction: direction ?? 'right',
+      percent: 0.8,
+    });
+    await driver.pause(500);
   }
+
+  console.log(`[getCategoryTabNames] ${names.length} tabs: ${JSON.stringify(names)}`);
+  return names;
+}
 
   /** The tab row is only shown with 3 or more categories. */
   verifyCategoryTabCount(names: string[]): void {
@@ -304,7 +328,7 @@ export class OfferPage extends ShopPage {
   /** Swipes down until the T&C at the bottom of Offers is shown. */
   private async swipeToTerms(): Promise<boolean> {
     await switchToNative();
-    return quickSwipeUntilVisible(this.locator.tncSection, 12);
+    return quickSwipeUntilVisible(this.locator.tncSection, 20);
   }
 
   /** Back from a link leaves Offers above the T&C, which may be folded again: swipe down to it and open it. */
