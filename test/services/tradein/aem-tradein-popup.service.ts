@@ -303,13 +303,26 @@ export class AemTradeInPopupService {
   private async selectDevice(stepEl: WebdriverIO.Element, input: TradeInInput): Promise<string[]> {
     const skipped: string[] = [];
     for (const value of this.deviceValues(input)) {
-      const option = stepEl.$(this.locator.deviceOption(value));
-      if (!(await option.waitForExist({ timeout: WAIT_MS }).then(() => true).catch(() => false))) {
+      const selector = this.locator.deviceOption(value);
+      let option: WebdriverIO.Element | undefined;
+      await browser.waitUntil(
+          async () => {
+            const candidates = await stepEl.$$(selector).getElements().catch(() => []);
+            for (const el of candidates) {
+              if (await el.isDisplayed().catch(() => false)) {
+                option = el;
+                return true;
+              }
+            }
+            return false;
+          }, { timeout: WAIT_MS, interval: 200 }).catch(() => undefined);
+  
+      if (!option) {
         log(`  device "${value}": not in this step, skipped`);
         skipped.push(value);
         continue;
       }
-      await this.choose(await option.getElement(), `device "${value}"`);
+      await this.choose(option, `device "${value}"`);
     }
     return skipped;
   }
