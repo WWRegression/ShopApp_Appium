@@ -191,51 +191,42 @@ export class OfferPage extends ShopPage {
     );
   }
 
-  /** Names of every category tab, collected while scrolling the tab row. */
+    /** Names of every category tab, collected while scrolling the tab row. */
   async getCategoryTabNames(): Promise<string[]> {
-  const names: string[] = [];
-  let total = 0;
-  let stalls = 0;
-  let direction: 'left' | 'right' | undefined;
-
-  for (let attempt = 0; attempt < 8; attempt++) {
-    const before = names.length;
-    const count = await this.locator.categoryTabs.length;
-
-    if (!direction && count > 1) {
-      const first = await this.locator.categoryTabs[0].getLocation();
-      const last = await this.locator.categoryTabs[count - 1].getLocation();
-      direction = first.x > last.x ? 'left' : 'right';
-    }
-
-    for (let index = 0; index < count; index++) {
-      const tab = this.locator.categoryTabs[index];
-      if (!total) {
-        // "Featured\nعلامة التبويب 1 من 6" -> 6
-        const desc = (await tab.getAttribute('content-desc')) ?? '';
-        total = Number(desc.match(/(\d+)\s*$/)?.[1] ?? 0);
+    const names: string[] = [];
+    let total = 0;
+    let stalls = 0;
+    let direction: 'left' | 'right' | undefined;
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const before = names.length;
+      const count = await this.locator.categoryTabs.length;
+      // Detect direction once: first tab right of last = RTL
+      if (!direction && count > 1) {
+        const first = await this.locator.categoryTabs[0].getLocation();
+        const last = await this.locator.categoryTabs[count - 1].getLocation();
+        direction = first.x > last.x ? 'left' : 'right';
       }
-      const name = await this.getCategoryTabName(tab);
-      if (name && !names.includes(name)) names.push(name);
+      for (let index = 0; index < count; index++) {
+        const tab = this.locator.categoryTabs[index];
+        if (!total) {
+          // "Tab 1 of 5" / "علامة التبويب 1 من 6" -> last number = total
+          const desc = (await tab.getAttribute('content-desc').catch(() => '')) ?? '';
+          const numbers = desc.replace(/[٠-٩]/g, (digit) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit))).match(/\d+/g);
+          total = numbers ? Number(numbers[numbers.length - 1]) : 0;
+        }
+        const name = await this.getCategoryTabName(tab);
+        if (name && !names.includes(name)) names.push(name);
+      }
+      if (total && names.length >= total) break;
+      // Two scrolls with nothing new = end of row
+      stalls = names.length === before ? stalls + 1 : 0;
+      if (stalls >= 2) break;
+      await scrollByElement(this.locator.categoryTabBar, direction ?? 'right', 0.8);
+      await driver.pause(500);
     }
-
-    if (total && names.length >= total) break;
-
-    stalls = names.length === before ? stalls + 1 : 0;
-    if (stalls >= 2) break;
-
-    const bar = await this.locator.categoryTabBar;
-    await driver.execute('mobile: scrollGesture', {
-      elementId: bar.elementId,
-      direction: direction ?? 'right',
-      percent: 0.8,
-    });
-    await driver.pause(500);
+    console.log(`[getCategoryTabNames] ${names.length} tabs: ${JSON.stringify(names)}`);
+    return names;
   }
-
-  console.log(`[getCategoryTabNames] ${names.length} tabs: ${JSON.stringify(names)}`);
-  return names;
-}
 
   /** The tab row is only shown with 3 or more categories. */
   verifyCategoryTabCount(names: string[]): void {
@@ -359,7 +350,7 @@ export class OfferPage extends ShopPage {
 
   /** Scrolls the tab row back until the tab is in it, then taps it. */
   private async selectCategoryTab(name: string): Promise<void> {
-    for (let attempt = 0; attempt < 4 && !(await isDisplayedOrFalse(this.locator.categoryTab(name))); attempt++) {
+    for (let attempt = 0; attempt < 8 && !(await isDisplayedOrFalse(this.locator.categoryTab(name))); attempt++) {
       await scrollByElement(this.locator.categoryTabBar, 'left', 0.8);
     }
     // Optional: a tab that could not be tapped is reported as "was not selected"
