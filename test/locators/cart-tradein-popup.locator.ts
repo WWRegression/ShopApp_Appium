@@ -84,9 +84,11 @@ export class CartTradeInPopupLocator {
 
   readonly conditionOptions = 'input[type="radio"], button, input[type="checkbox"]';
 
-  /** Agreement boxes. Condition answers, including CN's optional multi-select, stay in `.condition-radio`. */
+  readonly tncSection = ['.trade-in__tnc', '.tnc-container'];
+
   get termsCheckboxes() {
-    return $$(`${this.popup} .trade-in__tnc mat-checkbox input[type="checkbox"]`);
+    const tnc = this.tncSection.join(', ');
+    return $$(`${this.popup} :is(${tnc}) mat-checkbox input[type="checkbox"]`);
   }
 
   get postalInput() {
