@@ -79,8 +79,10 @@ export class CartTradeInPopupLocator {
   }
 
   get conditionGroups() {
-    return $$(`${this.popup} .condition-radio, ${this.popup} .condition-button-container`);
+    return $$(`${this.popup} .condition-radio, ${this.popup} .condition-button-container, .trade-in-question-button-container`);
   }
+
+  readonly conditionOptions = 'input[type="radio"], button';
 
   /** Agreement boxes. Condition answers, including CN's optional multi-select, stay in `.condition-radio`. */
   get termsCheckboxes() {

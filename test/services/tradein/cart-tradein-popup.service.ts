@@ -561,7 +561,7 @@ export class CartTradeInPopupService {
     const questions: WebdriverIO.Element[][] = [];
     for (const group of await this.locator.conditionGroups.getElements()) {
       const shown: WebdriverIO.Element[] = [];
-      for (const radio of await group.$$('input[type="radio"]').getElements()) {
+      for (const radio of await group.$$(this.locator.conditionOptions).getElements()) {
         if (await this.isConditionOptionShown(radio)) {
           shown.push(radio);
         }
