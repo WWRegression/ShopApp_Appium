@@ -109,9 +109,9 @@ export class CartTradeInPopupService {
         break;
       case 'select-device': {
         await this.fillPostalCode(input.zipCode);
+        await this.checkAllTerms();
         const skipped = await this.selectDevice(input);
         await this.enterImeiIfShown(input.imei, 2000);
-        await this.checkAllTerms();
         const note = skipped.length ? ` (options not found: ${skipped.join(', ')})` : '';
         await this.selectContinueButton(`select-device: next${note}`);
         return;

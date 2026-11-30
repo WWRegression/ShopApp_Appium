@@ -33,9 +33,10 @@
   },
   "tradeIn": {
     "brand": "Samsung",
-    "category": "SMARTWATCH",
-    "device": "Galaxy Watch7 | 40mm | LTE | L305",
-    "imei": "358093791036958"
+    "category": "SMARTPHONE",
+    "device": "Galaxy S25 Ultra 5G",
+    "storage": "512 GB",
+    "imei": "352844301498528"
   },
   "mypageMenuList": {
     "myProducts": false,
