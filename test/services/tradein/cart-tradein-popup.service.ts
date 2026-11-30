@@ -24,11 +24,10 @@ const WAIT_MS = 10000;
 const LIST_MS = 2000;
 const STEP_LEAVE_MS = 8000;
 const VALIDATE_MS = 30000;
-/** An error still shown this long after submit, with no success seen, is taken as the new result. */
-const IMEI_STALE_ERROR_MS = 2000;
 const MAX_STEPS = 10;
 const MAX_CONDITION_PASSES = 5;
 const FILL_ATTEMPTS = 3;
+const IMEI_ATTEMPTS = 3;
 const FILL_SETTLE_MS = 1500;
 /**
  * Index of the "good" answer per condition question, for sites whose answers have no accept_data="yes".
@@ -674,14 +673,21 @@ export class CartTradeInPopupService {
     if (!imei) {
       throw new Error('[Cart.TRADEIN] IMEI field shown but site data has no tradeIn.imei');
     }
-    await this.fillField(field, imei, 'IMEI');
-    if (await clickIfDisplayed(this.locator.imeiCheckButton, 2000)) {
-      log('  IMEI check clicked');
+    for (let attempt = 1; attempt <= IMEI_ATTEMPTS; attempt++) {
+      try {
+        await this.fillField(field, imei, 'IMEI');
+        if (await clickIfDisplayed(this.locator.imeiCheckButton, 2000)) {
+          log('IMEI check clicked');
+        }
+        await this.waitForImeiValidated(termsFollow);
+        return;
+      } catch (error) {
+        log(`IMEI attempt ${attempt}/${IMEI_ATTEMPTS} failed: ${error}`);
+      }
     }
-    await this.waitForImeiValidated(termsFollow);
   }
 
-  /** Success hint or an enabled continue ends the wait. An error is ignored until IMEI_STALE_ERROR_MS. */
+  /** Success hint or an enabled continue ends the wait. Any visible imeiError fails immediately. */
   private async waitForImeiValidated(termsFollow: boolean): Promise<void> {
     const started = Date.now();
     let error = '';
@@ -694,12 +700,12 @@ export class CartTradeInPopupService {
           if (await isDisplayedOrFalse(this.locator.imeiSuccess)) {
             return true;
           }
-          if (await isDisplayedOrFalse(this.locator.continueButton)) {
+          const errorEl = this.locator.imeiError;
+          if (await isDisplayedOrFalse(errorEl)) {
+            error = ((await errorEl.getText().catch(() => '')) ?? '').trim() || 'error shown';
             return true;
           }
-          const errorEl = this.locator.imeiError;
-          if (Date.now() - started > IMEI_STALE_ERROR_MS && (await isDisplayedOrFalse(errorEl))) {
-            error = ((await errorEl.getText().catch(() => '')) ?? '').trim() || 'error shown';
+          if (await isDisplayedOrFalse(this.locator.continueButton)) {
             return true;
           }
           return false;

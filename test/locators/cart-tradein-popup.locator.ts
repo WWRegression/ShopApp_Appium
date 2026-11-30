@@ -84,7 +84,7 @@ export class CartTradeInPopupLocator {
 
   readonly conditionOptions = 'input[type="radio"], button, input[type="checkbox"]';
 
-  readonly tncSection = ['.trade-in__tnc', '.tnc-container'];
+  readonly tncSection = ['.trade-in__tnc', '.tnc-container', '.imei-tnc-list-item'];
 
   get termsCheckboxes() {
     const tnc = this.tncSection.join(', ');
@@ -138,6 +138,6 @@ export class CartTradeInPopupLocator {
   }
 
   get imeiError() {
-    return $(`${this.popup} :is(mat-error, mat-hint.text-danger)`);
+    return $(`${this.popup} :is(mat-error, mat-hint.text-danger, .trade-in-summary__imei-error span)`);
   }
 }
