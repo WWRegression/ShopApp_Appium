@@ -106,6 +106,7 @@ export class CartTradeInPopupService {
     switch (step) {
       case 'intro':
         await this.selectPaymentOption();
+        await this.selectDevice(input);
         break;
       case 'select-device': {
         await this.fillPostalCode(input.zipCode);

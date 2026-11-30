@@ -79,14 +79,14 @@ export class CartTradeInPopupLocator {
   }
 
   get conditionGroups() {
-    return $$(`${this.popup} .condition-radio, ${this.popup} .condition-button-container, .trade-in-question-button-container`);
+    return $$(`${this.popup} .condition-radio, ${this.popup} .condition-button-container, .trade-in-question-button-container, ${this.popup} .condition-radio`);
   }
 
-  readonly conditionOptions = 'input[type="radio"], button';
+  readonly conditionOptions = 'input[type="radio"], button, input[type="checkbox"]';
 
   /** Agreement boxes. Condition answers, including CN's optional multi-select, stay in `.condition-radio`. */
   get termsCheckboxes() {
-    return $$(`${this.popup} mat-checkbox input[type="checkbox"]`);
+    return $$(`${this.popup} .trade-in__tnc mat-checkbox input[type="checkbox"]`);
   }
 
   get postalInput() {
