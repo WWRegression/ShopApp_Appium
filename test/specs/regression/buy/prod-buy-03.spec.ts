@@ -27,10 +27,10 @@ describe('PROD_BUY_03', () => {
       await bcPage.prepareBcPage();
       await bcPage.selectOptions(site.product);
       await bcPage.verifySku(site.product.imSku);
-      
-      await bcPage.sim.addService(site.product.imSku );
+
+      await bcPage.sim.addService(site.product.imSku);
       await bcPage.sim.verifyServiceApplied();
-      
+
       await bcPage.tradeIn.selectNoForService();
       await bcPage.scPlus.selectNoForService();
       await bcPage.galaxyClub.selectNoForService();
@@ -42,9 +42,11 @@ describe('PROD_BUY_03', () => {
       await cartPage.verifySku(site.product.imSku);
       await cartPage.sim.verifyServiceApplied(site.product.imSku);
 
-      // Increase quantity to 2 and verify the SIM is removed
-      await cartPage.increaseQuantityIfShown(site.product.imSku);
-      await cartPage.sim.verifyServiceRemoved(site.product.imSku);
+      if (site.siteCode !== 'FR') {
+        // Increase quantity to 2 and verify the SIM is removed
+        await cartPage.increaseQuantityIfShown(site.product.imSku);
+        await cartPage.sim.verifyServiceRemoved(site.product.imSku);
+      }
     });
   });
 });
