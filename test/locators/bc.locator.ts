@@ -304,7 +304,7 @@ export class BcLocator {
   }
 
   get tradeInEditButton() {
-    return $('[an-la*="trade-in:edit" i], [an-la*="trade-in:change" i], [an-la*="edit trade-in" i]');
+    return $('[an-la*="trade-in:edit" i], .s-cta-change [an-la*="trade-in:change" i], [an-la*="trade-in:change" i], [an-la*="edit trade-in" i]');
   }
 
   get tradeInPriceLabel() {
@@ -320,6 +320,7 @@ export class BcLocator {
         '.hubble-product__options-list-wrap:not([style*="hidden"]) .js-smc',
         '.watch-bc-buyflow.care-option:not([style*="none"]) button:not([an-la*="care:none"]):not([an-la*="care:no"])',
         '[id="#vipCumCarePlus"] #molecule_careplus_item',
+        '#offer_care [title="Samsung Care+"]'
       ].join(', ')
     );
   }

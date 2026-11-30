@@ -67,8 +67,8 @@ export class AemTradeInPopupLocator {
 
   /** Required agreement boxes only; optional checkbox answers (e.g. extra condition details) are left alone. */
   readonly termsCheckboxes = [
-    'input[type="checkbox"]:is([required], [aria-required="true"], [an-la*="term" i], [name*="term" i], [id*="term" i], [id*="agree" i])',
-    ':is(.is-required, [class*="tnc"], [class*="terms"], [class*="agree"]) input[type="checkbox"]',
+    'input[type="checkbox"]:is([required], [aria-required="true"], [an-la*="term" i], [name*="term" i], [id*="term" i], [id*="agree" i]):not(.js-cracked-screen)',
+    ':is(.is-required, [class*="tnc"], [class*="terms" i]:not(.js-cracked-screen) input[type="checkbox"], [class*="agree"]) input[type="checkbox"]:not(.js-cracked-screen)',
   ].join(', ');
 
   readonly textInput = 'input:is([type="text"], [type="tel"], [type="number"], :not([type]))';

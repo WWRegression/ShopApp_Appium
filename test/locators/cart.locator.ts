@@ -188,7 +188,7 @@ export class CartLocator {
 
   serviceErrorTextCss(service: 'tradeIn' | 'scPlus' | 'tradeUp' | 'eup'): string {
     return {
-      tradeIn: '.service-item__error.trade-in-error span.error-text, .trade-in-error .error-text, .service-item__trade-in .service-item__error span.error-text',
+      tradeIn: '.service-item__error.trade-in-error span.error-text, .trade-in-error .error-text, .service-item__trade-in .service-item__error span.error-text, [lang="ja"] .service-item__error span.error-text:first-child',
       scPlus: '.service-item__smc .service-item__error span.error-text',
       tradeUp: [
         '[data-modelcode="TRADE-UP"] .service-item__error span.error-text',
