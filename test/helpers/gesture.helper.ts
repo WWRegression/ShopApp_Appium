@@ -25,10 +25,14 @@
  *   tapAtCoordinates   mobile: clickGesture at raw (x, y).
  *   longPressElement   mobile: longClickGesture on an element.
  *
- * Layout: types → primitives → Native convenience → WebView → tap.
+ * [Scroll measurement]
+ *   getScrolledDistanceBetween  Pixels scrolled between two area reads.
+ *
+ * Layout: types → primitives → Native convenience → WebView → tap → scroll measurement.
  */
 
 import { isWebViewContext } from './context.helper';
+import type { AreaContent } from './element.helper';
 
 // ── Types ────────────────────────────────────────────────────────────────
 
@@ -275,4 +279,36 @@ export async function scrollWithinElement(element: ChainablePromiseElement, dist
 /** Long press on an element (mobile: longClickGesture). */
 export async function longPressElement(element: ChainablePromiseElement, durationMs = 2000): Promise<void> {
   await driver.execute('mobile: longClickGesture', { elementId: await element.elementId, duration: durationMs });
+}
+
+// ── Scroll measurement ───────────────────────────────────────────────────
+
+/** Pixels scrolled between two area reads (getTextsAndButtonsInArea), from a text seen on both; 0 when nothing moved. */
+export function getScrolledDistanceBetween(before: AreaContent, after: AreaContent, expected: number): number {
+  if (after.snapshot === before.snapshot) {
+    return 0;
+  }
+  const shifts: number[] = [];
+  for (const text of after.texts) {
+    for (const prev of before.texts.filter((p) => p.desc === text.desc)) {
+      if (text.top > after.box.top && prev.top > before.box.top) {
+        shifts.push(prev.top - text.top);
+      } else if (text.bottom < after.box.bottom && prev.bottom < before.box.bottom) {
+        shifts.push(prev.bottom - text.bottom);
+      }
+    }
+  }
+  if (shifts.length > 0) {
+    // A repeated text can pair with the wrong one: take the most common shift
+    const count = (n: number) => shifts.filter((s) => s === n).length;
+    return shifts.reduce((a, b) => (count(b) > count(a) ? b : a));
+  }
+  // No whole text edge (a paragraph longer than the area): use a same-named button, else the expected distance
+  for (const button of after.buttons.filter((b) => !b.cutTop && !b.cutBottom)) {
+    const shift = before.buttons.filter((p) => p.name === button.name).map((p) => p.top - button.top).find((s) => Math.abs(s - expected) < 60);
+    if (shift !== undefined) {
+      return shift;
+    }
+  }
+  return expected;
 }

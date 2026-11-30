@@ -3,7 +3,7 @@ import { OfferLocator, ALL_OFFERS_TAB_LABELS } from '../locators/offer.locator';
 import { switchToNative, targetPackage } from '../helpers/context.helper';
 import { forceStopPackage } from '../helpers/device.helper';
 import { clickElement, isDisplayedOrFalse, quickSwipeUntilVisible, verifyHyperlinkRedirects, waitForDisplayedOrFalse } from '../helpers/element.helper';
-import { scrollByElement, tapAtCoordinates } from '../helpers/gesture.helper';
+import { scrollByElement, swipeByBoundary, tapAtCoordinates } from '../helpers/gesture.helper';
 import { markFailed, markFailedAndStop, markStepSkipped, FieldCheck } from '../helpers/report.helper';
 
 export class OfferPage extends ShopPage {
@@ -319,7 +319,12 @@ export class OfferPage extends ShopPage {
   /** Swipes down until the T&C at the bottom of Offers is shown. */
   private async swipeToTerms(): Promise<boolean> {
     await switchToNative();
-    return quickSwipeUntilVisible(this.locator.tncSection, 20);
+    const shown = await quickSwipeUntilVisible(this.locator.tncSection, 20);
+    // A header peeking just above BNB (BE: 24px) does not open on tap
+    if (shown && (await this.locator.tncSection.getSize('height').catch(() => 0)) < 100) {
+      await swipeByBoundary('up', 0.3);
+    }
+    return shown;
   }
 
   /** Back from a link leaves Offers above the T&C, which may be folded again: swipe down to it and open it. */

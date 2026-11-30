@@ -11,7 +11,16 @@
  *   - raw swipe/scroll/tap motion → gesture.helper.ts
  */
 
-import { quickSwipeDown, scrollElementToCenter, scrollListDown, scrollWebViewDown, scrollDown, scrollWithinElement, tapAtCoordinates } from './gesture.helper';
+import {
+  getScrolledDistanceBetween,
+  quickSwipeDown,
+  scrollElementToCenter,
+  scrollListDown,
+  scrollWebViewDown,
+  scrollDown,
+  scrollWithinElement,
+  tapAtCoordinates,
+} from './gesture.helper';
 import { currentSiteCode } from './tc-filter.helper';
 import { switchToNative, targetPackage } from './context.helper';
 import { getBrowserPages } from './device.helper';
@@ -363,38 +372,40 @@ export function elementsContaining(words: readonly string[]) {
   return $$(`//*[${conditions || 'false()'}]`);
 }
 
-// ── Hyperlinks ──────────────────────────────────────────────────────────
+// ── Texts and buttons in an area (page source) ─────────────────────────
 
-/** A link on screen; `id` = text right before it | name | order, `cutOff` = cut by the area bottom. */
-export type ScreenLink = { name: string; textBefore: string; id: string; tapX: number; tapY: number; cutOff: boolean };
-/** A link tap result; `opened` = something opened, so a Back is needed. */
-export type LinkResult = { name: string; pass: boolean; opened: boolean; expected: string; actual: string };
 type Box = { left: number; top: number; right: number; bottom: number };
-type ScreenNode = Box & { isButton: boolean; desc: string };
+export type ScreenNode = Box & { isButton: boolean; desc: string };
+/** `cutTop`/`cutBottom` = cut by that edge of the area. */
+export type ScreenButton = { name: string; top: number; tapX: number; tapY: number; cutTop: boolean; cutBottom: boolean };
+/** `snapshot` changes whenever the area content moves. */
+export type AreaContent = { box: Box; texts: ScreenNode[]; buttons: ScreenButton[]; snapshot: string };
 
-async function getBox(element: ChainablePromiseElement): Promise<Box> {
-  const { x, y } = await element.getLocation();
-  const { width, height } = await element.getSize();
-  return { left: x, top: y, right: x + width, bottom: y + height };
-}
-
-/** The container's own scroll area (a long T&C); not existing when it has none. */
-function getScrollArea(getContainer: () => ChainablePromiseElement): ChainablePromiseElement {
-  return getContainer().$('.//android.widget.ScrollView');
-}
-
-/** The scroll area if there is one, else the container. */
-async function getLinkArea(getContainer: () => ChainablePromiseElement): Promise<ChainablePromiseElement> {
-  return (await getScrollArea(getContainer).isExisting()) ? getScrollArea(getContainer) : getContainer();
-}
-
-/** App screen a link opened: PDF viewer title or 'app page with Back'; '' when none. */
-async function getAppPageName(): Promise<string> {
-  const pdfTitle = new HomeLocator().pdfTitle;
-  if (await pdfTitle.isExisting()) {
-    return getElementLabel(pdfTitle);
+/** Texts and buttons (with positions) inside the area, from one page source read. */
+export async function getTextsAndButtonsInArea(area: ChainablePromiseElement): Promise<AreaContent> {
+  const { x, y } = await area.getLocation();
+  const { width, height } = await area.getSize();
+  const box = { left: x, top: y, right: x + width, bottom: y + height };
+  const texts: ScreenNode[] = [];
+  const buttons: ScreenButton[] = [];
+  for (const node of await getScreenNodes()) {
+    if (!node.isButton) {
+      const overlaps = node.left < box.right && node.right > box.left && node.top < box.bottom && node.bottom > box.top;
+      const surrounds = node.left <= box.left && node.right >= box.right && node.top <= box.top && node.bottom >= box.bottom;
+      if (node.desc && overlaps && !surrounds) {
+        texts.push(node);
+      }
+      continue;
+    }
+    if (node.left < box.left || node.right > box.right || node.top < box.top || node.bottom > box.bottom) {
+      continue;
+    }
+    // A wrapped label has an empty center: tap the start of its last line
+    const tapY = node.top + Math.round((node.bottom - node.top) * 0.75);
+    buttons.push({ name: node.desc, top: node.top, tapX: node.left + 20, tapY, cutTop: node.top <= box.top, cutBottom: node.bottom >= box.bottom });
   }
-  return (await new HeaderLocator().backButton.isExisting()) ? 'app page with Back' : '';
+  const snapshot = [...texts.map((t) => `${t.desc.slice(0, 20)}@${t.top}`), ...buttons.map((b) => `${b.name}@${b.top}`)].join('|');
+  return { box, texts, buttons, snapshot };
 }
 
 /** Every node of the page source: button or not, text and bounds. */
@@ -413,71 +424,104 @@ async function getScreenNodes(): Promise<ScreenNode[]> {
   return nodes;
 }
 
-/** Links inside the area, top to bottom, and a snapshot of its texts to tell whether it scrolled. */
-async function getLinksInArea(area: ChainablePromiseElement): Promise<{ links: ScreenLink[]; snapshot: string }> {
-  const box = await getBox(area);
-  const links: ScreenLink[] = [];
-  const texts: string[] = [];
-  let textBefore = '';
-  for (const node of await getScreenNodes()) {
-    if (!node.isButton) {
-      // A long paragraph runs past the area; the row around the area is not a text
-      const overlaps = node.left < box.right && node.right > box.left && node.top < box.bottom && node.bottom > box.top;
-      const surrounds = node.left <= box.left && node.right >= box.right && node.top <= box.top && node.bottom >= box.bottom;
-      if (node.desc && overlaps && !surrounds) {
-        textBefore = node.desc.slice(0, 40);
-        texts.push(`${textBefore}@${node.top - box.top}`);
+// ── Hyperlinks ──────────────────────────────────────────────────────────
+
+/** A link tap result; `opened` = something opened, so a Back is needed. */
+export type LinkResult = { name: string; pass: boolean; opened: boolean; expected: string; actual: string };
+
+/** Taps every link (Button) in the container once, top to bottom, and returns whether each opened its page. */
+export async function verifyHyperlinkRedirects(getContainer: () => ChainablePromiseElement): Promise<LinkResult[]> {
+  const results: LinkResult[] = [];
+  // UiAutomator2 leaves offscreen nodes out by default, so show them to find a link anywhere in the container
+  const { allowInvisibleElements } = (await driver.getSettings()) as { allowInvisibleElements: boolean };
+  await driver.updateSettings({ allowInvisibleElements: true });
+  const hasLink = await getContainer().$('.//android.widget.Button').isExisting();
+  await driver.updateSettings({ allowInvisibleElements });
+  if (!hasLink) {
+    console.log('[verifyHyperlinkRedirects] no link — passed');
+    return results;
+  }
+  // A long T&C has its own scroll area; without one the page scrolls (PT)
+  const scrollArea = () => getContainer().$('.//android.widget.ScrollView');
+  const hasScrollArea = await scrollArea().isExisting();
+  const getArea = () => (hasScrollArea ? scrollArea() : getContainer());
+  if (hasScrollArea) {
+    await withoutIdleWait(() => scrollAreaToTop(getArea()));
+  }
+
+  // A link is known by name + position in the whole area (screen top + offset), so same-named links stay apart
+  const clicked: { name: string; absTop: number }[] = [];
+  let offset = 0;
+  let lastScroll = 0;
+  let atEnd = false;
+  let current = await withoutIdleWait(() => getTextsAndButtonsInArea(getArea()));
+  for (let step = 0; step < 150; step++) {
+    // A cut link waits until it is whole on the next screen
+    const link = current.buttons.find(
+      (item) =>
+        (!item.cutTop || offset === 0) &&
+        (!item.cutBottom || atEnd) &&
+        !clicked.some((done) => done.name === item.name && Math.abs(done.absTop - (item.top + offset)) < 15)
+    );
+    if (link) {
+      clicked.push({ name: link.name, absTop: link.top + offset });
+      const result = await withoutIdleWait(() => clickLinkAndCheckRedirect(link));
+      console.log(
+        `[verifyHyperlinkRedirects] ${results.length + 1}. link="${link.name}" at ${link.top + offset}px expected=${result.expected} actual=${result.actual} result=${result.pass ? 'PASS' : 'FAIL'}`
+      );
+      results.push(result);
+      if (result.opened) {
+        await switchToNative();
+        await driver.back();
+        await driver.waitUntil(async () => !(await getAppPageName()), { timeout: 5000, interval: 500 }).catch(() => undefined);
+        await driver.pause(1000);
       }
+      if (!(await getContainer().isExisting())) {
+        break;
+      }
+      // Back may leave the area slightly moved
+      const after = await withoutIdleWait(() => getTextsAndButtonsInArea(getArea()));
+      offset += getScrolledDistanceBetween(current, after, 0);
+      current = after;
       continue;
     }
-    const inside = node.left >= box.left && node.right <= box.right && node.top >= box.top && node.bottom <= box.bottom;
-    // No text before it: still being drawn
-    if (!inside || !textBefore) {
-      continue;
+    if (atEnd) {
+      break;
     }
-    const order = links.filter((link) => link.textBefore === textBefore && link.name === node.desc).length + 1;
-    // A wrapped link has an empty center: tap the start of its last line
-    const tapY = node.top + Math.round((node.bottom - node.top) * 0.75);
-    const id = `${textBefore}|${node.desc}|${order}`;
-    links.push({ name: node.desc, textBefore, id, tapX: node.left + 20, tapY, cutOff: node.bottom >= box.bottom });
+
+    // 60% keeps a shared text on both screens; the page scrolls from mid-screen (a drag near BNB opens the notification panel)
+    const distance = hasScrollArea ? Math.round((current.box.bottom - current.box.top) * 0.6) : 0;
+    await withoutIdleWait(() => (hasScrollArea ? scrollWithinElement(getArea(), distance) : scrollListDown()));
+    const next = await withoutIdleWait(() => getTextsAndButtonsInArea(getArea()));
+    const moved = getScrolledDistanceBetween(current, next, lastScroll || distance);
+    atEnd = moved <= 0;
+    offset += Math.max(moved, 0);
+    lastScroll = moved > 0 ? moved : lastScroll;
+    current = next;
   }
-  return { links, snapshot: texts.join(' | ') };
+  console.log(results.length === 0 ? '[verifyHyperlinkRedirects] no link — passed' : `[verifyHyperlinkRedirects] clicked ${results.length} links`);
+  return results;
 }
 
-/**
- * Scrolls inside the container's own scroll area; returns whether it moved.
- * Without one, only scrolls the page on to show the rest (PT T&C opened near the bottom), from mid-screen:
- * a drag next to the BNB opens the Home notification panel. Never back up, which moves the container away.
- */
-async function scrollInsideArea(getContainer: () => ChainablePromiseElement, distance: number): Promise<boolean> {
-  if (!(await getScrollArea(getContainer).isExisting())) {
-    if (distance < 0) {
-      return false;
+/** Scrolls the area back to its top. */
+async function scrollAreaToTop(area: ChainablePromiseElement): Promise<void> {
+  const { height } = await area.getSize();
+  let before = '';
+  for (let up = 0; up < 40; up++) {
+    const { snapshot } = await getTextsAndButtonsInArea(area);
+    if (snapshot === before) {
+      return;
     }
-    const topBefore = (await getBox(getContainer())).top;
-    await scrollListDown();
-    return (await getBox(getContainer())).top !== topBefore;
+    before = snapshot;
+    await scrollWithinElement(area, -Math.round(height * 0.9));
   }
-  const before = (await getLinksInArea(getScrollArea(getContainer))).snapshot;
-  await scrollWithinElement(getScrollArea(getContainer), distance);
-  return (await getLinksInArea(getScrollArea(getContainer))).snapshot !== before;
-}
-
-/** WebView pages opened since `pageIdsBefore`, or the package of another app in front. */
-async function getNewPages(pageIdsBefore: Set<string>): Promise<string[]> {
-  const newPages = (await getBrowserPages()).filter((page) => !pageIdsBefore.has(page.id));
-  const pages = newPages.map((page) => `${page.title} ${page.url.split('?')[0]}`);
-  const currentPackage = await driver.getCurrentPackage().catch(() => '');
-  if (currentPackage && currentPackage !== targetPackage()) {
-    pages.push(currentPackage);
-  }
-  return pages;
 }
 
 /** Taps the link and waits up to 8s: a URL link must open that URL (a .pdf URL may open the PDF viewer with its file name), a text link anything. */
-async function clickLinkAndCheckRedirect(link: ScreenLink): Promise<LinkResult> {
+async function clickLinkAndCheckRedirect(link: ScreenButton): Promise<LinkResult> {
   const isUrl = /^(https?:\/\/)?[\w-]+(\.[\w-]+)+\//i.test(link.name);
-  const expected = isUrl ? link.name.replace(/^https?:\/\//i, '').replace(/[?#].*$/, '').replace(/\/$/, '').toLowerCase() : 'new page';
+  // A URL text ending a sentence keeps its period (BE "samsung.com/be.")
+  const expected = isUrl ? link.name.replace(/^https?:\/\//i, '').replace(/[?#].*$/, '').replace(/[.,;:]+$/, '').replace(/\/$/, '').toLowerCase() : 'new page';
   const pdfName = isUrl && expected.endsWith('.pdf') ? expected.split('/').pop() : '';
   const urlOpened = (pages: string[], appPage: string) =>
     pages.some((page) => page.toLowerCase().includes(expected)) || (!!pdfName && appPage.toLowerCase() === pdfName);
@@ -510,60 +554,22 @@ async function clickLinkAndCheckRedirect(link: ScreenLink): Promise<LinkResult> 
   return { name: link.name, pass: isUrl ? urlOpened(pages, appPage) : opened, opened, expected, actual };
 }
 
-/**
- * Taps every link in the container once, top to bottom, and returns whether each opened its page.
- * Same-named links are told apart by the text before them. `getContainer` finds the container again on each use.
- */
-export async function verifyHyperlinkRedirects(getContainer: () => ChainablePromiseElement): Promise<LinkResult[]> {
-  const results: LinkResult[] = [];
-  const clickedIds = new Set<string>();
-  // UiAutomator2 leaves offscreen nodes out by default, so show them to find a link anywhere in the container
-  const { allowInvisibleElements } = (await driver.getSettings()) as { allowInvisibleElements: boolean };
-  await driver.updateSettings({ allowInvisibleElements: true });
-  const hasLink = await getContainer().$('.//android.widget.Button').isExisting();
-  await driver.updateSettings({ allowInvisibleElements });
-  if (!hasLink) {
-    console.log('[verifyHyperlinkRedirects] no link — passed');
-    return results;
+/** WebView pages opened since `pageIdsBefore`, or the package of another app in front. */
+async function getNewPages(pageIdsBefore: Set<string>): Promise<string[]> {
+  const newPages = (await getBrowserPages()).filter((page) => !pageIdsBefore.has(page.id));
+  const pages = newPages.map((page) => `${page.title} ${page.url.split('?')[0]}`);
+  const currentPackage = await driver.getCurrentPackage().catch(() => '');
+  if (currentPackage && currentPackage !== targetPackage()) {
+    pages.push(currentPackage);
   }
-  // A scroll area keeps its position from an earlier visit: start from its top
-  await withoutIdleWait(async () => {
-    for (let up = 0; up < 15 && (await scrollInsideArea(getContainer, -250)); up++);
-  });
+  return pages;
+}
 
-  for (let step = 0; step < 40; step++) {
-    if (!(await getContainer().isExisting())) {
-      break;
-    }
-    const { links } = await withoutIdleWait(async () => getLinksInArea(await getLinkArea(getContainer)));
-    const unclicked = links.filter((item) => !clickedIds.has(item.id));
-    let link = unclicked.find((item) => !item.cutOff);
-    if (!link) {
-      // Small step near a cut link, bigger one through a stretch without links
-      if (await withoutIdleWait(() => scrollInsideArea(getContainer, unclicked.length > 0 ? 250 : 550))) {
-        continue;
-      }
-      // Area end: the last link sits on the bottom edge
-      link = unclicked[0];
-      if (!link) {
-        break;
-      }
-    }
-
-    clickedIds.add(link.id);
-    const result = await withoutIdleWait(() => clickLinkAndCheckRedirect(link));
-    console.log(
-      `[verifyHyperlinkRedirects] ${results.length + 1}. link="${link.name}" after "${link.textBefore}" expected=${result.expected} actual=${result.actual} result=${result.pass ? 'PASS' : 'FAIL'}`
-    );
-    results.push(result);
-    // Back only when something opened, then let an app page over the container close
-    if (result.opened) {
-      await switchToNative();
-      await driver.back();
-      await driver.waitUntil(async () => !(await getAppPageName()), { timeout: 5000, interval: 500 }).catch(() => undefined);
-      await driver.pause(1000);
-    }
+/** App screen a link opened: PDF viewer title or 'app page with Back'; '' when none. */
+async function getAppPageName(): Promise<string> {
+  const pdfTitle = new HomeLocator().pdfTitle;
+  if (await pdfTitle.isExisting()) {
+    return getElementLabel(pdfTitle);
   }
-  console.log(results.length === 0 ? '[verifyHyperlinkRedirects] no link — passed' : `[verifyHyperlinkRedirects] clicked ${results.length} links`);
-  return results;
+  return (await new HeaderLocator().backButton.isExisting()) ? 'app page with Back' : '';
 }

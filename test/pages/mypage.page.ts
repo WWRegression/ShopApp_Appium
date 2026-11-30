@@ -93,20 +93,24 @@ export class MypagePage extends ShopPage {
     return count;
   }
 
-  /** Clicks the sub-menu at index and returns its on-screen name ('' when the row is gone). */
-  private async clickSubMenu(index: number): Promise<string> {
+  /** Clicks the sub-menu at index and returns its on-screen name ('' when the row is gone or not clickable). */
+  private async clickSubMenu(index: number, count: number, listTitle: string): Promise<string> {
     await switchToNative();
     const item = (await this.getValidSubMenuItems())[index];
     const menuName = item ? ((await item.getAttribute('content-desc').catch(() => '')) || '').trim() : '';
     if (!menuName) {
       console.log(`[clickSubMenu] index=${index} not found`);
+      markFailed([{ label: `sub-menu ${index + 1} of ${count} not found on the list: ${listTitle}`, pass: false }], 'clickSubMenu');
       return '';
     }
     console.log(`[clickSubMenu] index=${index} "${menuName}"`);
     await this.saveWebViewBaseline();
-    await clickElement(this.locator.subMenuRow(menuName), { timeout: 3000 }).catch(() =>
-      console.log(`[clickSubMenu] could not click "${menuName}"`)
-    );
+    const clicked = await clickElement(this.locator.subMenuRow(menuName), { timeout: 3000 }).then(() => true, () => false);
+    if (!clicked) {
+      console.log(`[clickSubMenu] could not click "${menuName}"`);
+      markFailed([{ label: `sub-menu shown but could not be clicked: ${menuName}`, pass: false }], 'clickSubMenu');
+      return '';
+    }
     return menuName;
   }
 
@@ -156,9 +160,9 @@ export class MypagePage extends ShopPage {
     await driver.back();
   }
 
-  /** True when the header title matches the My Page title texts (BasePage.titleTexts.MY_PAGE). */
+  /** My Page root: My Page title and no Back button (sub pages such as My Interests share the title). */
   async isOnMypage(): Promise<boolean> {
-    return this.matchesHeaderTitle('MY_PAGE');
+    return (await this.matchesHeaderTitle('MY_PAGE')) && !(await this.headerLocator.backButton.isExisting());
   }
 
   /** Selects My Page on BNB (skipped when already there), then verifies the My Page header title. */
@@ -653,9 +657,8 @@ export class MypagePage extends ShopPage {
     markFailed([{ label: `no sub-menu shown: ${listTitle}`, pass: count > 0 }], 'verifySubMenus');
 
     for (let i = 0; i < count; i++) {
-      const menuName = await this.clickSubMenu(i);
+      const menuName = await this.clickSubMenu(i, count, listTitle);
       if (!menuName) {
-        markFailed([{ label: `sub-menu ${i + 1} of ${count} not found on the list: ${listTitle}`, pass: false }], 'verifySubMenus');
         continue;
       }
       await this.verifyOpenedPage(menuName, extraByMenu.get(menuName.replace(/\s+/g, '').toLowerCase()));
@@ -725,9 +728,9 @@ export class MypagePage extends ShopPage {
     const checks: ExtraPageCheck[] = [
       // US opens the FAQ on order-help.us.samsung.com in Chrome
       { row: this.shoplocator.shopQnA, accept: [...SHOP_MENU_URL_PATHS.shopQnA!, 'order-help'] },
-      { row: this.shoplocator.contact, accept: [...SHOP_MENU_URL_PATHS.contact!, '#contact', ...SHOP_MENU_URL_PATHS.supportHome!] },
+      { row: this.shoplocator.contact, accept: [...SHOP_MENU_URL_PATHS.contact!, ...SHOP_MENU_URL_PATHS.supportHome!] },
       { row: this.shoplocator.supportHome, accept: [...SHOP_MENU_URL_PATHS.supportHome!] },
-      { row: this.locator.cookiePreferencesMenu, accept: ['trustarc', 'privacy', 'cookie'] },
+      { row: this.locator.cookiePreferencesMenu, accept: ['trustarc', 'consent', 'privacy', 'cookie'] },
       { row: this.locator.marketingPreferencesMenu, accept: ['profile-setting', 'account.samsung.com', SAMSUNG_ACCOUNT_PACKAGE] },
       { row: this.locator.supportTopMenu, accept: ['サポート', '/support'] },
       // US Terms and Conditions of Sale opens the legal page in Chrome
@@ -977,9 +980,8 @@ export class MypagePage extends ShopPage {
   /** Options on the open Select Store sheet, each with the store its label belongs to (read from the screen, not site data). */
   async getStoreOptions(): Promise<StoreOptionItem[]> {
     await switchToNative();
-    await driver
-      .waitUntil(async () => (await this.locator.storeOptionRows.length) > 0, { timeout: 5000, interval: 500 })
-      .catch(() => undefined);
+    // Wait for the sheet itself: My Page rows also match storeOptionRows
+    await waitForDisplayedOrFalse(this.locator.storeOption('customerStore'), { timeout: 5000 });
     // Every option matching a store locator is mapped (US shows several EPP stores)
     const storeByLabel = new Map<string, StoreOption>();
     for (const store of STORE_OPTIONS) {

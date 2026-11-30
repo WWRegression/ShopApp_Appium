@@ -125,9 +125,9 @@ const MORE_SAMSUNG_APPS = [
 export const SHOP_MENU_URL_PATHS: Partial<Record<ShopMenuPage, string[]>> = {
   samsungCarePlus: ['/samsung-care-plus'],
   // CA opens /live-shopping
-  samsungLive: ['/samsung-live', '/live-shopping'],
+  samsungLive: ['/samsung-live', '/live-shopping', '/offer/live/'],
   supportHome: ['/support/'],
-  contact: ['/support/contact'],
+  contact: ['/support/contact', '#contact', '/info/contactus'],
   shopQnA: ['/shop-faq'],
   // HK_EN Partnership Store opens a WebView sign-in page with no store name in the native tree
   corporateStore: ['/multistore/', 'api.id.me/'],
@@ -136,6 +136,7 @@ export const SHOP_MENU_URL_PATHS: Partial<Record<ShopMenuPage, string[]>> = {
   scheduleRepair: ['/bookappointment'],
   outOfWarrantyRepair: ['/out-of-warranty-repair-charges'],
   sparePartsCost: ['/spare-part-pricing-list-for-repair'],
+  repairServicePurchase: ['/care-pack/'],
 };
 
 type CustomerSupportItem = { label: string; subMenu?: ShopSubMenu };
@@ -151,8 +152,9 @@ const STORE_PACKAGES = [
 /** Same-meaning words between a menu and its page. Landing URLs stay English (`/shop-faq`, `/support/contact`) — do not add per-country labels here. */
 export const SAME_MENU_WORDS = [
   ['inbox', 'notification', 'notificações', 'notificação', 'הודעות', 'התראות'],
-  ['interest', 'category', 'like', 'intérêt', 'catégorie', 'zajm', 'thich', '兴趣', '興趣', 'erdeklod', 'zainteres', 'interes', 'สนใจ', 'עניי'],
+  ['interest', 'category', 'like', 'intérêt', 'catégorie', 'zajm', 'thich', '兴趣', '興趣', 'erdeklod', 'zainteres', 'interes', 'สนใจ', 'עניי', '興味', 'preferencias', 'اهتمام'],
   ['cookie', 'privacy', 'témoin', 'خصوصية', 'datenschutz', 'donnée', 'privasi', 'soukrom', 'confidential', 'rieng', '隐私', '隱私', '私隱', 'adatved', 'suti', 'prywatn', 'คุกกี้', 'ส่วนตัว', 'integritet'],
+  ['location', 'geographique', 'localisation'],
   ['contact', 'اتصل', 'hubungi', 'kontakt', 'lien', '联系', '聯絡', 'ติดต่อ', 'ulas'],
   ['legal', 'قانونية', 'rechtlich', 'utilisation', 'pravni', 'phap', '法律', 'jogi', 'prawn', 'juridic', 'utilizare', 'กฎหมาย', 'กฏหมาย', '服务条款'],
   ['term', 'condition', 'podmink', 'bedingung', 'khoan', '条款', '條款', 'feltetel', 'warunk', 'regulamin', 'conditii', 'ข้อกำหนด', 'เงื่อนไข', 'tnc', 'شروط', 'villkor', 'תנאי'],
@@ -481,9 +483,9 @@ export class ShopPage extends BasePage {
         labels.push((await row.getAttribute('content-desc')) ?? '');
       }
     }
-    // The country row of multi-country apps is in the same footer but is not a menu
+    // The country row of multi-country apps (and the CA_FR province row) is in the same footer but is not a menu
     const countryRow = (await getElementLabel(this.shoplocator.countryMenu)).toLowerCase();
-    labels = labels.filter((label) => label.trim().toLowerCase() !== countryRow);
+    labels = labels.filter((label) => label.trim().toLowerCase() !== countryRow && !label.toLowerCase().startsWith('province/'));
     const unexpected = labels.filter((label) => !known.some((name) => name.toLowerCase() === label.toLowerCase()));
     const pass = labels.length === expected.length && !unexpected.length;
     console.log(`[verifyShopMenuCount] expected=${expected.length} [${expected.join(', ')}] actual=${labels.length} [${labels.join(', ')}] unexpected=[${unexpected.join(', ')}] result=${pass ? 'PASS' : 'FAIL'}`);
@@ -748,17 +750,29 @@ export class ShopPage extends BasePage {
       console.log('[verifyCountry] no countryName for this site — skipped');
       return;
     }
-    await this.prepareShopPage();
-    const menu = this.shoplocator.countryMenu;
-    const shown = (await isDisplayedOrFalse(menu)) || (await this.scrollUntilMenuVisible(menu));
-    const expected = countryName.match(/^(.*?)\s\(/)?.[1]?.trim() || countryName.trim();
-    const actual = shown ? await getElementLabel(menu) : '';
-    const pass = shown && actual.toLowerCase().includes(expected.toLowerCase());
+    const { pass, expected, actual } = await this.readCountry(countryName);
     console.log(`[verifyCountry] expected="${expected}" actual="${actual}" result=${pass ? 'PASS' : 'FAIL'}`);
     markFailedAndStop(
       [{ label: 'shop country did not change', pass, detail: `expected "${expected}", actual "${actual}"` }],
       'verifyCountry'
     );
+  }
+
+  /** True when the Shop footer country row already shows this country (no country to select). */
+  async isCountrySelected(countryName: string): Promise<boolean> {
+    const { pass, expected, actual } = await this.readCountry(countryName);
+    console.log(`[isCountrySelected] expected="${expected}" actual="${actual}" selected=${pass}`);
+    return pass;
+  }
+
+  /** Reads the Shop footer country row and compares it with the country name (text before the language parenthesis). */
+  private async readCountry(countryName: string): Promise<{ pass: boolean; expected: string; actual: string }> {
+    await this.prepareShopPage();
+    const menu = this.shoplocator.countryMenu;
+    const shown = (await isDisplayedOrFalse(menu)) || (await this.scrollUntilMenuVisible(menu));
+    const expected = countryName.match(/^(.*?)\s\(/)?.[1]?.trim() || countryName.trim();
+    const actual = shown ? await getElementLabel(menu) : '';
+    return { pass: shown && actual.toLowerCase().includes(expected.toLowerCase()), expected, actual };
   }
 
   /** Scroll until the footer menu is on screen (displayed, not just in the tree). */

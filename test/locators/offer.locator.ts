@@ -75,6 +75,7 @@ export class OfferLocator {
       'Terms and Condition',
       'Termes et conditions',
       'Conditions générales',
+      'Mentions légales',
       'Términos y Condiciones',
       'Términos y condiciones',
       'Aktionsbedingungen',

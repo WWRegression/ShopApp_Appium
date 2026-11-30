@@ -190,6 +190,7 @@ export const SHOP_SUB_MENUS = [
   'outOfWarrantyRepair',
   'sparePartsCost',
   'selfHelpGuide',
+  'repairServicePurchase',
 ] as const;
 
 export type ShopSubMenu = (typeof SHOP_SUB_MENUS)[number];
@@ -252,7 +253,8 @@ export class ShopLocator {
       @content-desc = 'eğitim indirim programı mağazası' or
       @content-desc = '進入教育優惠商店' or
       @content-desc = 'cửa hàng giáo dục' or
-      @content-desc = 'educationショップ'
+      @content-desc = 'educationショップ' or
+      @content-desc = 'byt till samsung student shop'
     ]`);
   }
 
@@ -491,6 +493,10 @@ export class ShopLocator {
     return $(`//*[@content-desc = 'Self-help & Guide']`);
   }
 
+  get repairServicePurchase() {
+    return $(`//*[@content-desc = '購買維修服務' or @content-desc = 'Purchase Repair Service']`);
+  }
+
   customerSupportSubMenu(subMenu: ShopSubMenu) {
     return this[subMenu];
   }
@@ -516,6 +522,10 @@ export class ShopLocator {
 
   get outOfWarrantyRepairPage() {
     return $(`//android.webkit.WebView[contains(@text, 'Out of Warranty Repair Charges')]`);
+  }
+
+  get repairServicePurchasePage() {
+    return $(`//android.widget.TextView[@text = '全部 Care Pack']`);
   }
 
   get sparePartsCostPage() {
@@ -556,8 +566,10 @@ export class ShopLocator {
       @content-desc = 'EPPLoginEDU' or
       @content-desc = 'Confirma o teu email de estudante' or
       @content-desc = 'Xác nhận email của bạn' or
-      @content-desc = 'メールアドレスを承認する'
+      @content-desc = 'メールアドレスを承認する' or
+      @content-desc = 'Välkommen till Samsung Student Shop'
     ]
+    | ${HEADER_REGION_XPATH}/android.view.View[@content-desc = 'Student Store' or @content-desc = 'Student store']
     | //android.widget.TextView[
       contains(@text, 'Eğitim İndirim Programı’na kaydolmak') or
       @text = 'Sign in to IDMe'
@@ -582,7 +594,9 @@ export class ShopLocator {
         @content-desc = 'Partner EPP MKV' or
         @content-desc = 'ยืนยันอีเมลพนักงาน' or
         @content-desc='Xác nhận email của bạn'
-      ]`
+      ]
+      |
+      ${HEADER_REGION_XPATH}/android.view.View[@content-desc = 'Corporate Store']`
     );
   }
 
