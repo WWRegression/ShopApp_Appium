@@ -33,7 +33,7 @@ export class CartScPlusService implements AddedService {
     console.warn('[Cart.SCPLUS.addService] Verified Service Applied=============');
 
     if (getRunConfig().siteCode !== 'US') {
-      const after_cartCount = await this.cartPage.getCartTotalCount() + 1;
+      const after_cartCount = await this.cartPage.getCartTotalCount();
       const after_bnbCount = await this.cartPage.getBNBCartCount();
       console.warn(`[Cart.SCPLUS.addService] after_bnbCount: ${after_bnbCount} | after_cartCount: ${after_cartCount}`);
       await this.cartPage.selectBnbMenu('cart');

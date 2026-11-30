@@ -10,7 +10,13 @@ import { getElementLabel, clickIfDisplayed, clickElement, isDisplayedOrFalse, js
 import { assertEqual } from '../helpers/validation.helper';
 import { markFailed, markFailedAndStop, markStepSkipped, FieldCheck } from '../helpers/report.helper';
 import { currentSiteCode } from '../helpers/tc-filter.helper';
-import { removeNonWordChars, normalizeProductName, productNameMatches, parsePriceValues, parseCurrencyAmounts, parsePrice, isSamePrice } from '../helpers/data.helper';
+import { removeNonWordChars, normalizeProductName, productNameMatches, parsePriceValues, parseCurrencyAmounts, parsePrice, isSamePrice, parseNumber } from '../helpers/data.helper';
+
+/** Words some sites write instead of the digit in the cart total area (only 1 and 2; 3 and more are digits). */
+const CART_COUNT_WORDS: Record<number, string[]> = {
+  1: ['منتج واحد', 'פריט אחד', 'un prodotto', 'en produkt'], // AE_AR, IL, IT, SE
+  2: ['منتجين'], // AE_AR
+};
 
 export interface CartItemOptions {
   deviceName?: string;
@@ -292,8 +298,17 @@ export class CartPage extends BasePage {
     return texts;
   }
 
-  /** Sum of each cart item quantity */
+  /** Count shown in the cart total area: its digit, or a count word (SE "Du har en produkt i din varukorg" = 1); NaN when neither. */
   async getCartTotalCount(): Promise<number> {
+    const text = ((await this.locator.cartTotalCountSection.getText().catch(() => '')) ?? '').replace(/\s+/g, ' ').trim();
+    const word = Object.entries(CART_COUNT_WORDS).find(([, words]) => words.some((w) => text.toLowerCase().includes(w)));
+    const count = /\d/.test(text) ? parseNumber(text) : word ? Number(word[0]) : NaN;
+    console.log(`[getCartTotalCount] text="${text}" count=${count}`);
+    return count;
+  }
+
+  /** Sum of each cart item quantity */
+  async getCartItemCount(): Promise<number> {
     if (currentSiteCode() === 'IN') {
       return (await this.locator.itemLines).length;
     }
@@ -423,16 +438,26 @@ export class CartPage extends BasePage {
     markFailed([{ label: 'item quantity', pass, detail: `expected ${expected}, actual ${actual || 'none'}` }], 'verifyItemQuantity');
   }
 
-  /** Records a failure when the BNB cart tab count differs from the cart's total item count, waiting up to 15s for the tab to update. */
+  /** The cart total area count must equal the actual item count, and the BNB cart tab count must equal the total area count. */
   async verifyCartIconMatchesCart(): Promise<void> {
     await this.prepareCartPage();
-    const cartCount = (await this.isCartEmpty()) ? 0 : await this.getCartTotalCount();
+    const itemCount = (await this.isCartEmpty()) ? 0 : await this.getCartItemCount();
+    const totalCount = itemCount === 0 ? 0 : await this.getCartTotalCount();
+
+    // The BNB tab can update a few seconds after the cart
     let bnbCount = -1;
-    const pass = await driver
-      .waitUntil(async () => (bnbCount = await this.getBNBCartCount()) === cartCount, { timeout: 15000, interval: 1000 })
-      .then(() => true, () => false);
-    console.log(`[verifyCartIconMatchesCart] expected cart icon=${cartCount} actual=${bnbCount} result=${pass ? 'PASS' : 'FAIL'}`);
-    markFailed([{ label: 'cart icon count', pass, detail: `cart ${cartCount}, icon ${bnbCount}` }], 'verifyCartIconMatchesCart');
+    await driver
+      .waitUntil(async () => (bnbCount = await this.getBNBCartCount()) === totalCount, { timeout: 15000, interval: 1000 })
+      .catch(() => undefined);
+
+    const checks = [
+      { label: 'cart total count differs from items', pass: totalCount === itemCount, detail: `total ${totalCount}, items ${itemCount}` },
+      { label: 'cart icon count differs from cart total', pass: bnbCount === totalCount, detail: `icon ${bnbCount}, total ${totalCount}` },
+    ];
+    for (const check of checks) {
+      console.log(`[verifyCartIconMatchesCart] ${check.detail} result=${check.pass ? 'PASS' : 'FAIL'}`);
+    }
+    markFailed(checks, 'verifyCartIconMatchesCart');
   }
 
   /** Records a failure when the service area shows no error text within 10s (e.g. after raising the quantity to 2). */
