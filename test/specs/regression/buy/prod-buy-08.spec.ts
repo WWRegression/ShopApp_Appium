@@ -32,7 +32,7 @@ describe('PROD_BUY_08', () => {
       await bcPage.galaxyClub.selectNoForService();
 
       await bcPage.clickAddToCart();
-      await splashPage.prepareAddonPage();
+      await splashPage.prepareAddonPage(true);
       await splashPage.verifyCartIconUpdated();
 
       const addonSku = await splashPage.selectAddonOption();

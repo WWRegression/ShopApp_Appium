@@ -32,6 +32,7 @@ describe('PROD_BUY_05', () => {
       await pdPage.tradeUp.verifyServiceApplied();
 
       await pdPage.clickAddToCart();
+      await splashPage.prepareAddonPage();
       await splashPage.clickSplashContinue();
 
       await cartPage.prepareCartPage();

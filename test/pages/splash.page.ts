@@ -35,17 +35,26 @@ export class SplashPage extends BasePage {
   }
 
   /** Waits for the add-on page after Add to Cart; a free gift page shown first is continued. Skips the TC when the site has no add-on. */
-  async prepareAddonPage(): Promise<void> {
-    await prepareWebViewPage('bc', () => this.locator.addonSection, 15000);
+  async prepareAddonPage(required = false): Promise<boolean> {
+    const webViewTimeout = required ? 15000 : 2000;
+    const addonTimeout = required ? 50000 : 2000;
+    await prepareWebViewPage('bc', () => this.locator.addonSection, webViewTimeout);
     // Some sites show the free gift page before the add-on page
     if (await clickIfDisplayed(this.locator.continueButtonOnGift)) {
       console.log('[prepareAddonPage] free gift Continue clicked');
     }
     const shown = await driver
-      .waitUntil(async () => Boolean(await this.findAddItemButton()), { timeout: 50000, interval: 500 })
+      .waitUntil(async () => Boolean(await this.findAddItemButton()), {
+        timeout: addonTimeout,
+        interval: 500,
+      })
       .then(() => true, () => false);
     console.log(`[prepareAddonPage] add-on page shown=${shown}`);
-    markFailedAndStop([{ label: '[SKIPPED] No add-on page on this site', pass: shown }], 'prepareAddonPage');
+
+    if (required) {
+      markFailedAndStop([{ label: '[SKIPPED] No add-on page on this site', pass: shown }], 'prepareAddonPage');
+    }
+    return shown;
   }
 
   /** The BNB cart icon on the add-on page must already count the product added on BC. */
@@ -96,9 +105,24 @@ export class SplashPage extends BasePage {
 
   /** Clicks a visible Continue once; 'cart' when on the cart or the window closed. */
   private async clickContinueIfShown(): Promise<SplashCheck> {
-    const selectors = await Promise.all(
-      [this.locator.continueButtonOnPopup, this.locator.continueButton].map(async (button) => String((await button).selector))
-    );
+    // const selectors = await Promise.all(
+    //   [this.locator.continueButtonOnPopup, this.locator.continueButton].map(async (button) => String((await button).selector))
+    // );
+    const selectors = (await Promise.all(
+      [this.locator.continueButtonOnPopup, this.locator.continueButton].map(async (button) => {
+        try {
+          return String((await button).selector);
+        } catch {
+          return '';
+        }
+      })
+    )
+    ).filter(Boolean);
+
+    if (selectors.length === 0) {
+      return 'none';
+    }
+
     return driver
       .execute((selectors: string[]): SplashCheck => {
         if (location.pathname.includes('/cart')) {
