@@ -1,4 +1,6 @@
 import { BasePage } from './base.page';
+import { CartPage } from './cart.page';
+import { CheckoutPage } from './checkout.page';
 import { SplashLocator } from '../locators/splash.locator';
 import { getWindowIdsForPage, prepareWebViewPage } from '../helpers/context.helper';
 import { clickIfDisplayed, isDisplayedOrFalse, scrollAndJsClick } from '../helpers/element.helper';
@@ -10,6 +12,8 @@ type SplashCheck = 'cart' | 'clicked' | 'none';
 /** Post-ATC splash (add-on / gift / popup) → cart. */
 export class SplashPage extends BasePage {
   private readonly locator = new SplashLocator();
+  private readonly cartPage = new CartPage();
+  private readonly checkoutPage = new CheckoutPage();
 
   /** Clicks splash Continue buttons as they show, until a new cart window opens. */
   async clickSplashContinue(): Promise<void> {
@@ -59,14 +63,24 @@ export class SplashPage extends BasePage {
 
   /** The BNB cart icon on the add-on page must already count the product added on BC. */
   async verifyCartIconUpdated(): Promise<void> {
-    // US add-on page has no BNB
-    if (getRunConfig().siteCode === 'US') {
+    // US add-on page has no BNB; CN reaches it from 立即抢购, which does not put the product in the cart
+    if (['US', 'CN'].includes(getRunConfig().siteCode)) {
       return;
     }
     const count = await this.getBNBCartCount();
     const pass = count > 0;
     console.log(`[verifyCartIconUpdated] expected=more than 0 actual=${count} result=${pass ? 'PASS' : 'FAIL'}`);
     markFailed([{ label: 'Cart icon not updated on the add-on page', pass, detail: `count ${count}` }], 'verifyCartIconUpdated');
+  }
+
+  /** The add-on SKU must be in the order: on the cart, or on Checkout for CN (立即抢购 skips the cart; its items use the cart row markup). */
+  async verifyAddonSkuInOrder(sku: string): Promise<void> {
+    if (getRunConfig().siteCode === 'CN') {
+      await this.checkoutPage.prepareCheckoutPage();
+    } else {
+      await this.cartPage.prepareCartPage();
+    }
+    await this.cartPage.verifySku(sku);
   }
 
   /** Clicks Add on the first add-on product and returns its SKU. */

@@ -1232,7 +1232,13 @@ export class MypageLocator {
   }
 
   get vipStoreOption() {
-    return $(`//android.widget.ImageView[translate(@content-desc, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz') = 'vip members']`);
+    const desc = `normalize-space(translate(@content-desc, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz'))`;
+    return $(
+      `//android.widget.ImageView[
+        ${desc} = 'vip members' or
+        ${desc} = 'أعضاء vip'
+      ]`
+    );
   }
 
   storeOption(store: StoreOption) {

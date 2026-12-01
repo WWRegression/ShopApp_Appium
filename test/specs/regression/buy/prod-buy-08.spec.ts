@@ -31,15 +31,14 @@ describe('PROD_BUY_08', () => {
       await bcPage.scPlus.selectNoForService();
       await bcPage.galaxyClub.selectNoForService();
 
-      await bcPage.clickAddToCart();
+      await bcPage.clickToAddonPage();
       await splashPage.prepareAddonPage(true);
       await splashPage.verifyCartIconUpdated();
 
       const addonSku = await splashPage.selectAddonOption();
       await splashPage.clickSplashContinue();
 
-      await cartPage.prepareCartPage();
-      await cartPage.verifySku(addonSku);
+      await splashPage.verifyAddonSkuInOrder(addonSku);
     });
   });
 });

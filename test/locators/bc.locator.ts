@@ -276,6 +276,10 @@ export class BcLocator {
     );
   }
 
+  get buyNowButtonCn() {
+    return $('div.hubble-price-bar__price-cta:not(.inner-cta) [an-la="top sticky bar:buy now"]');
+  }
+
   get galaxyClubBanner() {
     return $('#galaxy-club, a[an-la="samsung galaxy club:no, thanks" i]');
   }

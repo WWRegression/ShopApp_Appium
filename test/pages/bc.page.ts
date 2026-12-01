@@ -243,6 +243,14 @@ export class BcPage extends BasePage {
     await scrollAndJsClick(button);
   }
 
+  /** Opens the add-on page from BC: CN reaches it only from 立即抢购 (加入购物车 goes straight to the cart). */
+  async clickToAddonPage(): Promise<void> {
+    const buyNow = this.locator.buyNowButtonCn;
+    const button = (await buyNow.isExisting().catch(() => false)) ? buyNow : this.locator.addToCartButton;
+    await button.waitForDisplayed({ timeout: 15000 });
+    await scrollAndJsClick(button);
+  }
+
   /** Verifies the sticky bar product name matches the expected (PF) product name. */
   async verifyProductName(expected: string | null): Promise<void> {
     await this.prepareBcPage();
