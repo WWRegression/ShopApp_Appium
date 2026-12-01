@@ -88,7 +88,7 @@ export class CartTradeInPopupLocator {
 
   readonly conditionOptions = 'input[type="radio"], button, input[type="checkbox"]';
 
-  readonly tncSection = ['.trade-in__tnc', '.tnc-container', '.imei-tnc-list-item'];
+  readonly tncSection = ['.trade-in__tnc', '.tnc-container', '.imei-tnc-list-item', '.trade-in-summary__terms', '.modal__section'];
 
   get termsCheckboxes() {
     const tnc = this.tncSection.join(', ');

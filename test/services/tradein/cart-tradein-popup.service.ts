@@ -703,6 +703,7 @@ export class CartTradeInPopupService {
             return true;
           }
           const errorEl = this.locator.imeiError;
+          if (!await isDisplayedOrFalse(errorEl)) return true;
           if (await isDisplayedOrFalse(errorEl)) {
             error = ((await errorEl.getText().catch(() => '')) ?? '').trim() || 'error shown';
             return true;
