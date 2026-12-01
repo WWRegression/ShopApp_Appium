@@ -607,13 +607,12 @@ export class ShopLocator {
   }
 
   get inStoreModePage() {
-    return $(
-      `//android.view.View[(
-        contains(@content-desc, 'In-Store Mode!') or
+    return $(`//android.view.View[
+      ( contains(@content-desc, 'In-Store Mode!') or
         contains(@content-desc, 'โหลด In-Store!') or
         contains(@content-desc, 'Chế độ cửa hàng!')
-      ) and .//android.widget.Button ]`
-    );
+      ) and .//android.widget.Button 
+      ]`);
   }
 
   get samsungPlusPage() {
@@ -767,17 +766,13 @@ export class ShopLocator {
   }
 
   get customerSupportItems() {
-    return $$(`
-      //android.view.View[@clickable = 'true' and preceding-sibling::android.view.View[@clickable = 'false' and @content-desc != '']]
-      | //android.view.View[@content-desc = 'Online Support']//android.widget.ImageView[@clickable = 'true']
-    `);
+    return $$(`//android.view.View[@clickable = 'true' and preceding-sibling::android.view.View[@clickable = 'false' and @content-desc != '']]
+      | //android.view.View[@content-desc = 'Online Support']//android.widget.ImageView[@clickable = 'true']`);
   }
 
   customerSupportItem(label: string) {
-    return $(`
-      //android.view.View[@clickable = 'true' and @content-desc = "${label}"]
-      | //android.view.View[@content-desc = 'Online Support']//android.widget.ImageView[@clickable = 'true' and @content-desc = "${label}"]
-    `);
+    return $(`//android.view.View[@clickable = 'true' and @content-desc = "${label}"]
+      | //android.view.View[@content-desc = 'Online Support']//android.widget.ImageView[@clickable = 'true' and @content-desc = "${label}"]`);
   }
 
   moreSamsungAppIcon(name: string) {
