@@ -13,6 +13,7 @@ import {
 } from '../../helpers/element.helper';
 import { scrollElementToCenter } from '../../helpers/gesture.helper';
 import { Key } from 'webdriverio';
+import { currentSiteCode } from '../../helpers/tc-filter.helper';
 
 export type CartTradeInInput = NonNullable<Site['tradeIn']>;
 
@@ -120,6 +121,7 @@ export class CartTradeInPopupService {
         await this.checkAllTerms();
         await this.enterImeiIfShown(input.imei, WAIT_MS, true);
         await this.checkAllTerms();
+        if (currentSiteCode() === 'PT') await this.selectContinueButton(`${step}: next`);
         break;
       case 'check-condition':
         await this.answerConditions();
@@ -129,7 +131,7 @@ export class CartTradeInPopupService {
         // TW draws the terms after the step button changes
         await this.locator.termsCheckboxes[0].waitForExist({ timeout: 1000 }).catch(() => undefined);
         await this.checkAllTerms();
-        await this.enterImeiIfShown(input.imei, 0);
+        await this.enterImeiIfShown(input.imei, WAIT_MS, true);
         break;
     }
     await this.selectContinueButton(`${step}: next`);
@@ -490,7 +492,7 @@ export class CartTradeInPopupService {
       log('  process already selected');
       return;
     }
-    const firstOption = await this.locator.paymentOption;
+    const firstOption = (currentSiteCode() === 'PL') ? this.locator.PaymentOptionRadio : this.locator.paymentOption;
     if (!firstOption) {
       log('  no process option shown');
       return;

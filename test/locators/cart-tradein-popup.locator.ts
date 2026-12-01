@@ -18,7 +18,11 @@ export class CartTradeInPopupLocator {
   }
 
   get paymentOption() {
-    return $(`${this.popup} .trade-in-types [class*="-button"]`);
+    return $$(`${this.popup} .trade-in-types [class*="-button"]`)[0];
+  }
+
+  get PaymentOptionRadio() {
+    return $$(`${this.popup} .trade-in-types input[type="radio"]`)[0];
   }
 
   /** Closed device lists. Open ones add `mdc-text-field--focused` or `mat-expanded`. */
