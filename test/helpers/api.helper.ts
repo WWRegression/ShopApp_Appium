@@ -243,16 +243,7 @@ async function fetchSkuStatus(site: LoadedSite, sku: string): Promise<SkuStatus>
 async function findValidSku(site: LoadedSite, type: ProductType, skuList: string[]): Promise<SkuStatus | undefined> {
   const expected = getExpectedServices(site, type);
   const threshold = STOCK_THRESHOLD_BY_TYPE[type];
-  const candidates = await Promise.all(
-    skuList.map((sku) =>
-      fetchSkuStatus(site, sku).catch((error) => {
-        console.log(`[findValidSku][${type}] ${sku} API failed: ${String(error)}`);
-        return null;
-      })
-    )
-  );
-  console.log(`[findValidSku][${type}] threshold=${threshold} expected=${expected.join('/') || 'none'}`);
-  candidates.forEach((c) => c && console.log(`[findValidSku][${type}] ${c.sku} stock=${c.stockLevel} salesStatus=${c.salesStatus} services=${[...c.services].join('/') || 'none'}`));
+  const candidates = await Promise.all(skuList.map((sku) => fetchSkuStatus(site, sku).catch(() => null)));
 
   let fallback: SkuStatus | undefined;
   for (const candidate of candidates) {
@@ -357,7 +348,6 @@ export async function resolveProduct(site: LoadedSite, type: ProductType): Promi
     current = undefined;
   }
   const skuList = current ? [current, ...candidateSkus] : candidateSkus;
-  console.log(`[resolveProduct][${type}] searched families=${searched.length} candidates=[${candidateSkus.join(', ')}] current=${current ?? 'none'}`);
 
   const status = await findValidSku(site, type, skuList);
   if (!status) return undefined;
