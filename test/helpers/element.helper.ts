@@ -251,7 +251,8 @@ export async function setElementValue(
  */
 export async function getInputValue(element: ChainablePromiseElement): Promise<string> {
   return driver
-    .execute((node) => (node as unknown as HTMLInputElement).value ?? '', await element)
+    // A mat-select has no value: its shown text is read
+    .execute((node) => (node as unknown as HTMLInputElement).value ?? (node as unknown as HTMLElement).innerText ?? '', await element)
     .catch(() => '');
 }
 

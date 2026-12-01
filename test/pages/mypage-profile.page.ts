@@ -172,7 +172,8 @@ export class MypageProfilePage extends BasePage {
         [phone, ['phone', 'telephoneinput']],
         [customer.documentType, ['identificationtype']],
         [customer.documentNumber, ['recipientnumber']],
-        [customer.vatNumber, ['vatnumber']],
+        // MX billing requires the RFC tax ID
+        [customer.vatNumber, ['vatnumber', 'rfc']],
         [shipping.address1, ['line1']],
         [shipping.address2, ['line2', 'ward', 'suburb', 'kecamatan', 'județ', 'line2_c']],
         [shipping.address3, ['line2_d']],
@@ -189,10 +190,19 @@ export class MypageProfilePage extends BasePage {
     );
   }
 
-  /** Saves the address form and waits for it to close. */
+  /** Saves the address form; stops with the invalid fields when it stays open (Save disabled). */
   private async clickSaveAddress(): Promise<void> {
     await jsClick(this.locator.saveAddressButton).catch(() => console.log('[clickSaveAddress] Save button not found'));
-    await this.locator.addressForm.waitForExist({ timeout: 10000, reverse: true }).catch(() => undefined);
+    const closed = await this.locator.addressForm.waitForExist({ timeout: 10000, reverse: true }).then(() => true, () => false);
+    if (closed) {
+      return;
+    }
+    const invalid = await driver.execute(
+      (form) => Array.from(document.querySelectorAll(`${form} mat-form-field.ng-invalid mat-label`)).map((label) => (label as HTMLElement).innerText.trim()).join(', '),
+      this.locator.addressFormSelector
+    );
+    console.log(`[clickSaveAddress] expected=address saved actual=form still open, invalid fields="${invalid}" result=FAIL`);
+    markFailedAndStop([{ label: 'address not saved (form still open)', pass: false, detail: `invalid fields: ${invalid || 'none found'}` }], 'clickSaveAddress');
   }
 
   /** An address card shows on the tab after the address is added (the book is emptied beforehand). */

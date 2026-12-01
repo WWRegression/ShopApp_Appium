@@ -246,7 +246,7 @@ export class CheckoutLocator {
   }
 
   get deliveryAddressLine() {
-    return $('app-customer-address-v2 input[name="line1"]');
+    return $('app-customer-address-v2 input[name="line1"], app-customer-address-v2 mat-select[name="line1"]');
   }
 
   get deliveryAddressSearchInput() {
@@ -261,6 +261,10 @@ export class CheckoutLocator {
     return $('app-billing-address-v2 input[name="sameAsShipping"]');
   }
 
+  get billingInvoiceCheckbox() {
+    return $('app-billing-address-v2 input[name="vatCode"]');
+  }
+
   get billingSavedAddressOption() {
     return $('app-billing-address-v2 input[name="addressOptionBilling"][value="SAVED_ADDRESS"]');
   }
@@ -270,11 +274,19 @@ export class CheckoutLocator {
   }
 
   get billingAddressLine() {
-    return $('app-billing-address-v2 input[name="line1"]');
+    return $('app-billing-address-v2 input[name="line1"], app-billing-address-v2 mat-select[name="line1"]');
   }
 
   get billingAddressSection() {
     return $('app-billing-address-v2');
+  }
+
+  get sameAsPurchaserCheckbox() {
+    return $('app-customer-info-v2 input[name="sameAsPurchaser"]');
+  }
+
+  get recipientPhoneInput() {
+    return $('app-customer-info-v2:has(input[name="sameAsPurchaser"]) input[name="phone"]');
   }
 
   get contactPhoneInputs() {

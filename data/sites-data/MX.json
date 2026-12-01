@@ -9,16 +9,18 @@
     "lastName": "Katalon",
     "mobile": "1234567890",
     "email": "wwautoguest@gmail.com",
-    "birthYear": "1990"
+    "birthYear": "1990",
+    "vatNumber": "GODE561231GR8"
   },
   "shipping": {
     "address1": "SanAngel",
-    "address2": "Lokier 45",
+    "address2": "San Ángel",
     "apartment": "11",
     "district": "Lokier 45",
     "landmark": "San Ángel",
     "postalCode": "01000",
-    "town": "Álvaro Obregón"
+    "town": "Álvaro Obregón",
+    "companyName": "ABC"
   },
   "product": {
     "haSku": "RT70F18TRS9EM",

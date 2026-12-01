@@ -1,5 +1,6 @@
 import { BasePage } from './base.page';
 import { OnboardingPage } from './onboarding.page';
+import { LoginPage } from './login.page';
 import { SHOP_SUB_MENUS, ShopLocator, ShopCategory, type ShopMenu, type ShopMenuPage, type ShopSubMenu } from '../locators/shop.locator';
 import type { LoadedSite } from '../../config/site';
 import { flingToStart, flingToEnd, scrollDown, swipeByBoundary, scrollByBoundary, tapAtCoordinates } from '../helpers/gesture.helper'
@@ -763,6 +764,25 @@ export class ShopPage extends BasePage {
     const { pass, expected, actual } = await this.readCountry(countryName);
     console.log(`[isCountrySelected] expected="${expected}" actual="${actual}" selected=${pass}`);
     return pass;
+  }
+
+  /** Suite setup: switches the app to the site country via Shop > Country when another one is shown, then clears the first-visit screens. */
+  async preconditionSiteCountry(countryName?: string): Promise<void> {
+    // Single-country apps (CN, IN, US) have no country to select
+    if (!countryName || (await this.isCountrySelected(countryName))) {
+      console.log('[preconditionSiteCountry] site country already set — skipped');
+      return;
+    }
+    const onboardingPage = new OnboardingPage();
+    const loginPage = new LoginPage();
+    await this.changeCountry(countryName);
+    await onboardingPage.clickAssuranceCancelIfShown();
+    await onboardingPage.selectTrustArcCookie('accept');
+    await onboardingPage.agreeToPrivacyAndTerms();
+    await loginPage.loginOnSelectProfileIfShown();
+    await loginPage.skipPurpose(30000);
+    await this.dismissOverlays();
+    await this.verifyCountry(countryName);
   }
 
   /** Reads the Shop footer country row and compares it with the country name (text before the language parenthesis). */

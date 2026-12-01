@@ -401,7 +401,8 @@ export class CheckoutPage extends BasePage {
       }
     }
     const match = value ? $(`//mat-option[contains(., "${value}")]`) : undefined;
-    const matched = Boolean(match && (await match.isExisting().catch(() => false)));
+    // The placeholder option shows before the dependent options load (MX Colonia), so the value's option is awaited
+    const matched = Boolean(match && (await match.waitForExist({ timeout: 3000 }).then(() => true, () => false)));
     if (matchOnly && !matched) {
       await driver.keys('Escape').catch(() => undefined);
       return;
@@ -841,7 +842,8 @@ export class CheckoutPage extends BasePage {
     for (let pass = 0; pass < 4; pass++) {
       await this.waitForPageStable();
       this.contactPhone ??= await this.readContactPhone();
-      if (await this.locator.deliveryAddressSection.isExisting().catch(() => false)) {
+      // Displayed, not existing: a reopened contact step (MX) keeps the address section in the DOM
+      if (await this.locator.deliveryAddressSection.isDisplayed().catch(() => false)) {
         break;
       }
       const step = await this.getCurrentCheckoutStep();
@@ -851,13 +853,15 @@ export class CheckoutPage extends BasePage {
         await this.selectDeliveryOptionIfPresent();
         // An empty contact phone blocks Next (JP); the read value stays empty, so the phone check still fails
         await this.fillFormFields('app-customer-info-v2', [[getSite().customer.mobile, ['phone']]], { onlyEmpty: true });
+        // MX asks the terms again when the contact step is reopened
+        await this.checkRequiredCheckboxes();
         await this.clickMoveToNext();
       }
       await this.waitForStepChange(step);
       // The address section renders a moment after the step changes (AE)
-      await this.locator.deliveryAddressSection.waitForExist({ timeout: 3000 }).catch(() => undefined);
+      await this.locator.deliveryAddressSection.waitForDisplayed({ timeout: 3000 }).catch(() => undefined);
     }
-    const shown = await this.locator.deliveryAddressSection.isExisting().catch(() => false);
+    const shown = await this.locator.deliveryAddressSection.isDisplayed().catch(() => false);
     console.log(`[openDeliveryAddressStep] step=${await this.getCurrentCheckoutStep()} delivery address shown=${shown}`);
     markFailedAndStop([{ label: 'delivery address not shown on checkout', pass: shown }], 'openDeliveryAddressStep');
   }
@@ -880,6 +884,13 @@ export class CheckoutPage extends BasePage {
     if (!(await this.locator.billingAddressSection.isExisting().catch(() => false))) {
       markStepSkipped('[verifyBillingAddressOnCheckout] no billing section on Checkout');
       return;
+    }
+    // IT shows the billing address only after "Fattura con codice fiscale" is checked
+    const invoice = this.locator.billingInvoiceCheckbox;
+    if ((await invoice.isExisting().catch(() => false)) && !(await invoice.isSelected().catch(() => true))) {
+      await scrollElementToCenter(invoice).catch(() => undefined);
+      await jsClick(invoice);
+      await this.waitForPageStable();
     }
     const sameAsShipping = this.locator.billingSameAsShippingCheckbox;
     // Tapped while the billing address is hidden: checked hides it on most sites, unchecked on PE ("Deseo factura")
@@ -908,6 +919,7 @@ export class CheckoutPage extends BasePage {
       await scrollAndJsClick(this.locator.editCustomerDetailsButton);
       await this.waitForPageStable();
       await this.locator.contactPhoneInputs[0].waitForExist({ timeout: 5000 }).catch(() => undefined);
+      await this.uncheckSameAsPurchaserIfShown();
       actual = await this.readContactPhone();
     }
     if (actual === undefined && (await this.locator.deliveryAddressCardCn.isExisting().catch(() => false))) {
@@ -925,8 +937,23 @@ export class CheckoutPage extends BasePage {
     markFailed([{ label: 'edited phone not shown on checkout', pass, detail: `expected ${phone}, actual ${actual ?? 'no phone field'}` }], 'verifyContactPhoneOnCheckout');
   }
 
+  /** Unchecks "同訂購人" (same as purchaser, TW) so the recipient fields with the address book phone show. */
+  private async uncheckSameAsPurchaserIfShown(): Promise<void> {
+    if (!(await this.locator.sameAsPurchaserCheckbox.isSelected().catch(() => false))) {
+      return;
+    }
+    // Unchecked before the saved recipient loads, its fields stay empty
+    await driver.waitUntil(async () => (await getInputValue(this.locator.recipientPhoneInput)) !== '', { timeout: 5000 }).catch(() => undefined);
+    await scrollAndJsClick(this.locator.sameAsPurchaserCheckbox);
+    await this.locator.recipientPhoneInput.waitForDisplayed({ timeout: 3000 }).catch(() => undefined);
+  }
+
   /** Value of the first contact phone field on screen (Customer info, or the delivery address on CZ/IN); undefined when none shows. */
   private async readContactPhone(): Promise<string | undefined> {
+    // TW: the address book phone is the recipient one; the purchaser phone above it is the account's
+    if (await this.locator.recipientPhoneInput.isDisplayed().catch(() => false)) {
+      return (await getInputValue(this.locator.recipientPhoneInput)).trim();
+    }
     const inputs = this.locator.contactPhoneInputs;
     const count = await inputs.length;
     for (let i = 0; i < count; i++) {
