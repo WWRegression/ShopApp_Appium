@@ -530,6 +530,7 @@ export class CheckoutPage extends BasePage {
         [data.searchText, ['regioniso', 'searchaddress']],
         [data.floor, ['floor']],
         [getSite().customer.mobile, ['phone']],
+        [data.email, ['email']]
       ],
       { onlyEmpty: picked }
     );
@@ -699,7 +700,7 @@ export class CheckoutPage extends BasePage {
       console.log('[verifyRewardArea] skipped for IL');
       return;
     }
-    
+
     await this.ensureViewOrderExpanded();
     const shown = await waitForDisplayedOrFalse(this.locator.rewardArea, { timeout: 3000 });
     console.log(`[verifyRewardArea] expected reward area="shown" actual="${shown ? 'shown' : 'hidden'}" result=${shown ? 'PASS' : 'FAIL'}`);
@@ -871,10 +872,10 @@ export class CheckoutPage extends BasePage {
     const actual = (await this.locator.deliveryAddressCardCn.isExisting().catch(() => false))
       ? await getElementLabel(this.locator.deliveryAddressCardCn)
       : await this.readAddressLine(
-          [this.locator.deliveryAddressLine, this.locator.deliveryAddressSearchInput],
-          this.locator.deliverySavedAddressOption,
-          this.locator.deliveryAddressEditButton
-        );
+        [this.locator.deliveryAddressLine, this.locator.deliveryAddressSearchInput],
+        this.locator.deliverySavedAddressOption,
+        this.locator.deliveryAddressEditButton
+      );
     this.verifyAddressLine('delivery', address1, actual, 'verifyDeliveryAddressOnCheckout');
   }
 

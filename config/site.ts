@@ -79,6 +79,7 @@ export interface Site {
     searchText?: string;
     companyName?: string;
     taxNumber?: string;
+    email?: string;
   };
   product: {
     haSku?: string;
