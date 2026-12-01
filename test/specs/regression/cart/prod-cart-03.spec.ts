@@ -9,7 +9,7 @@ describe('PROD_CART_03', () => {
 
   it('add SC+ on cart and go to payment', async function () {
     await runOrSkip.call(this, 'PROD_CART_03', async (site) => {
-      const sku = getSkuWithService(site.siteCode, 'scp')!;
+      const sku = getSkuWithService(site.siteCode, 'scp');
 
       await cartPage.clearCart();
       await addToCart(sku);

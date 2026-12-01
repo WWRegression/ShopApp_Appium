@@ -83,7 +83,7 @@ const SERVICE_TYPE_ORDER: Record<ResolvedServiceFlag, ProductType[]> = {
 };
 
 /** First cached sku whose CALL_API flag for `service` is true (e.g. tradeUp prefers VD then HA). */
-export function getSkuWithService(siteCode: string, service: ResolvedServiceFlag): string | undefined {
+export function getSkuWithService(siteCode: string, service: ResolvedServiceFlag): string {
   const cache = getResolvedSkuCache(siteCode);
   for (const type of SERVICE_TYPE_ORDER[service]) {
     const product = cache[type];
@@ -91,5 +91,8 @@ export function getSkuWithService(siteCode: string, service: ResolvedServiceFlag
       return product.sku;
     }
   }
-  return undefined;
+  const ProductType = SERVICE_TYPE_ORDER[service].join('/');
+  throw new Error(
+    `No ${ProductType} SKU found with ${service} for ${siteCode}`
+  );
 }

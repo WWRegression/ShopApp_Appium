@@ -9,7 +9,7 @@ describe('PROD_CART_02', () => {
 
   it('add Trade-In on cart and go to payment', async function () {
     await runOrSkip.call(this, 'PROD_CART_02', async (site) => {
-      const sku = getSkuWithService(site.siteCode, 'tradeIn')!;
+      const sku = getSkuWithService(site.siteCode, 'tradeIn');
 
       await cartPage.clearCart();
       await addToCart(sku);
