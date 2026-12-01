@@ -915,6 +915,8 @@ export class PfPage extends BasePage {
    * Direct children of a card: [wishlist] [image] [TITLE] [rating] [color name] ... [Buy]. Chips sit deeper.
    * The title slot is after the image and before the rating. Without either anchor in view, the slot is unknown and the
    * title is left for a later scroll, so a lone color name ("Mint") on a clipped card is never taken.
+   * Controls are never the title: a bundle card clipped at the top (CA_FR) starts at its "Previous bundle product" image,
+   * and the slot after it holds only Buy and the "Select for comparison" checkbox.
    */
   private cardTitleChild(card: PfSourceNode): string | undefined {
     const children = card.children;
@@ -925,7 +927,7 @@ export class PfPage extends BasePage {
     }
     const slot = children.slice(imageIndex + 1, ratingIndex >= 0 ? ratingIndex : undefined);
     const labels = slot
-      .filter((node) => !node.cls.endsWith('ImageView') && !node.cls.endsWith('Button') && this.isProductLabel(node.desc))
+      .filter((node) => !/(ImageView|Button|CheckBox)$/.test(node.cls) && this.isProductLabel(node.desc))
       .map((node) => node.desc);
     return labels[0];
   }
