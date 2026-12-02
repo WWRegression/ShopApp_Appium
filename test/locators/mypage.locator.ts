@@ -34,7 +34,7 @@ export class MypageLocator {
   menuButton(label: string) {
     return $(`//android.widget.ImageView[contains(@content-desc, '${label}')]`);
   }
-  
+
   get subMenuItems() {
     return $$('//android.view.View[@clickable = "true" and @content-desc and .//android.widget.ImageView] | //android.widget.ImageView[@clickable = "true" and @content-desc]');
   }
@@ -164,7 +164,7 @@ export class MypageLocator {
         @content-desc='ใช้ Samsung Rewards' or
         @content-desc='Samsung Rewards’a Katılın' or
         @content-desc='Tham gia Samsung Rewards']`
-      );
+    );
   }
 
   /** Points on the Samsung Rewards web page, e.g. "0 P" (global), "10" (CN) */
@@ -504,6 +504,11 @@ export class MypageLocator {
       or contains(@content-desc, "新しい通知はありません")
       or contains(@content-desc, "沒有新的通知")
       or contains(@content-desc, "Es gibt keine neuen Benachrichtigungen")
+      or contains(@content-desc, "Es gibt keine weiteren Benachrichtigungen")
+      or contains(@content-desc, "Tidak ada notifikasi terbaru")
+      or contains(@content-desc, "Não existem notificações novas")
+      or contains(@content-desc, "Nu există notificări noi")
+      or contains(@content-desc, "Du har inga nya notifieringar")
       ]
       | //android.view.View[@content-desc != '' and ./android.widget.ImageView and ./android.widget.Button]
       | //android.widget.ImageView[@content-desc != '' and ./android.widget.Button]`
