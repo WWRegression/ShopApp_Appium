@@ -12,6 +12,7 @@ import {
 } from '../../config/sku-cache';
 import { testCaseCatalog } from '../../config/test-case.catalog';
 import { switchToNative, switchToWebView, getCurrentWindowUrl } from './context.helper';
+import { CartPage } from '../pages/cart.page';
 import { markFailed } from './report.helper';
 
 /** Samsung shop API calls: product/sku resolution (Node-side) + cart/address ops (WebView, needs session cookies). */
@@ -569,13 +570,14 @@ function addToCartScript(
 
 /** Adds one product to the cart via the OCC API — fast precondition only; use the real BC/PD UI to test that flow itself. */
 export async function addToCart(sku: string, quantity = 1): Promise<AddToCartResult> {
-  const webviewReady = await switchToWebView(5000);
-  markFailed([{ label: 'webview context', pass: webviewReady }], 'addToCart');
-
-  const href = (await getCurrentWindowUrl()) ?? '';
-  const site = href ? new URL(href).pathname.split('/').filter(Boolean)[0] : undefined;
-  markFailed([{ label: 'site from url', pass: Boolean(site), detail: href }], 'addToCart');
-  const base = `${productApiBase(site ?? '')}/${site}`;
+  // The API runs in the cart page; another screen (e.g. search after the cart icon check) has no cart page to run it in
+  const cartPage = new CartPage();
+  if (!(await cartPage.isCartPage())) {
+    await cartPage.selectBnbMenu('cart');
+  }
+  await cartPage.prepareCartPage();
+  const site = getRunConfig().siteCode.toLowerCase();
+  const base = `${productApiBase(site)}/${site}`;
 
   await driver.setTimeout({ script: 60000 });
   const result = await driver.executeAsync<AddToCartResult, [string, string, number]>(
@@ -627,13 +629,14 @@ function addMultipleToCartScript(
 
 /** Adds several products (e.g. site.product.imSku + site.product.haSku/vdSku) to the cart in one call via the OCC bulk-add endpoint. */
 export async function addMultipleToCart(skus: string[]): Promise<AddMultipleToCartResult> {
-  const webviewReady = await switchToWebView(5000);
-  markFailed([{ label: 'webview context', pass: webviewReady }], 'addMultipleToCart');
-
-  const href = (await getCurrentWindowUrl()) ?? '';
-  const site = href ? new URL(href).pathname.split('/').filter(Boolean)[0] : undefined;
-  markFailed([{ label: 'site from url', pass: Boolean(site), detail: href }], 'addMultipleToCart');
-  const base = `${productApiBase(site ?? '')}/${site}`;
+  // The API runs in the cart page; another screen has no cart page to run it in
+  const cartPage = new CartPage();
+  if (!(await cartPage.isCartPage())) {
+    await cartPage.selectBnbMenu('cart');
+  }
+  await cartPage.prepareCartPage();
+  const site = getRunConfig().siteCode.toLowerCase();
+  const base = `${productApiBase(site)}/${site}`;
 
   await driver.setTimeout({ script: 60000 });
   const result = await driver.executeAsync<AddMultipleToCartResult, [string, string[]]>(

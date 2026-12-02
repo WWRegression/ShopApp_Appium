@@ -29,15 +29,17 @@ describe('PROD_CART_01', () => {
       await cartPage.prepareCartPage();
       await cartPage.verifySku(site.product.imSku);
 
-      // Step5: Type 2 in the quantity input and verify the quantity and cart icon
-      await cartPage.inputQuantity(site.product.imSku, 2);
-      await cartPage.verifyItemQuantity(site.product.imSku, 2);
-      await cartPage.verifyCartIconMatchesCart();
+      await cartPage.skipIfNoQuantityInput(async () => {
+        // Step5: Type 2 in the quantity input and verify the quantity and cart icon
+        await cartPage.inputQuantity(site.product.imSku, 2);
+        await cartPage.verifyItemQuantity(site.product.imSku, 2);
+        await cartPage.verifyCartIconMatchesCart();
 
-      // Step6: Type 0 in the quantity input and verify the cart is empty
-      await cartPage.inputQuantity(site.product.imSku, 0);
-      await cartPage.verifyCartIsEmpty();
-      await cartPage.verifyCartIconMatchesCart();
+        // Step6: Type 0 in the quantity input and verify the cart is empty
+        await cartPage.inputQuantity(site.product.imSku, 0);
+        await cartPage.verifyCartIsEmpty();
+        await cartPage.verifyCartIconMatchesCart();
+      });
     });
   });
 });

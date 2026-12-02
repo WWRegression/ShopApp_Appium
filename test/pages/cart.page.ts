@@ -359,13 +359,18 @@ export class CartPage extends BasePage {
     await this.increaseQuantity(sku);
   }
 
-  /** Types a quantity into the item's quantity input and commits it; 0 removes the item. */
-  async inputQuantity(sku: string, quantity: number): Promise<void> {
+  /** Runs the quantity input steps, or skips them on a site whose cart has no quantity input. */
+  async skipIfNoQuantityInput(steps: () => Promise<void>): Promise<void> {
     // IN has no quantity input
     if (currentSiteCode() === 'IN') {
-      console.log('[inputQuantity] skipped for IN');
+      markStepSkipped('[skipIfNoQuantityInput] IN has no quantity input');
       return;
     }
+    await steps();
+  }
+
+  /** Types a quantity into the item's quantity input and commits it; 0 removes the item. */
+  async inputQuantity(sku: string, quantity: number): Promise<void> {
     await this.prepareCartPage();
     const input = this.locator.quantityInput(sku);
     const found = await waitForDisplayedOrFalse(input, { timeout: 5000 });

@@ -381,7 +381,9 @@ export class LoginPage extends BasePage {
   async ssoLoginWithGmailIfShown(): Promise<void> {
     // clickLoginBtnOnLoginPage restores the previous (checkout WebView) context, and the Google button is native
     await switchToNative();
-    if (!(await waitForDisplayedOrFalse(this.locator.ssoWithGmailButton, { timeout: 3000 }))) {
+    // IN removes the device account before a guest TC, so the Samsung account screen always opens, a few seconds after the tap
+    const timeout = getRunConfig().siteCode === 'IN' ? 15000 : 3000;
+    if (!(await waitForDisplayedOrFalse(this.locator.ssoWithGmailButton, { timeout }))) {
       console.log('[ssoLoginWithGmailIfShown] no SSO login options — logged in with the device account');
       return;
     }

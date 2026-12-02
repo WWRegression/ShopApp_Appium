@@ -17,8 +17,6 @@ describe('PROD_LOGIN_05', () => {
       await loginPage.startAppAsGuest();      
       await mypagePage.verifyLoggedOut();
 
-      await cartPage.selectBnbMenu('cart');
-      await cartPage.prepareCartPage();
       await addToCart(site.product.imSku);
       // await cartPage.prepareCartPage();
       await cartPage.clickContinueToCheckout();
