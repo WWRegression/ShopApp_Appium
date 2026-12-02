@@ -60,7 +60,7 @@ export class MypageProfilePage extends BasePage {
 
   /** Deletes every address card in the active tab. No iteration cap — mochaOpts.timeout guards runaway loops. */
   private async deleteAllInActiveTab(): Promise<void> {
-    for (;;) {
+    for (; ;) {
       const deleteBtn = this.locator.deleteButton;
       if (!(await deleteBtn.isDisplayed().catch(() => false))) {
         break;
@@ -184,6 +184,8 @@ export class MypageProfilePage extends BasePage {
         [shipping.landmark, ['landmark']],
         [shipping.searchText, ['regioniso', 'searchaddress']],
         [shipping.companyName, ['companyname']],
+        [shipping.companyId, ['companyid']],
+        [shipping.commercializeTxt, ['commercializetxt']],
         [shipping.taxNumber, ['companytaxnumber', 'personaltaxnumber']],
       ],
       { onlyEmpty: picked }

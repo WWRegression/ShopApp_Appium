@@ -36,7 +36,7 @@ import { markFailed, markFailedAndStop } from '../helpers/report.helper';
 /** Tap offset inside the profile card used for Login, instead of the element center. */
 const LOGIN_TAP_OFFSET = { x: 350, y: 150 };
 /** Tap offset on the name line inside the profile card (a center tap does nothing); CL / PE cards are taller. */
-const PROFILE_TAP_OFFSET = { x: 350, y: 230, yForClPe: 260 };
+const PROFILE_TAP_OFFSET = { x: 350, y: 230, yForClPe: 230 };
 /** The name line is on the right side of the profile card. */
 const RTL_SITES = ['AE_AR', 'SA', 'IL'];
 /** Support-below-products layout is not checked on these sites (Katalon: CN/IN; IL same). */

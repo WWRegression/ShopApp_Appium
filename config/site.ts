@@ -78,6 +78,8 @@ export interface Site {
     town?: string;
     searchText?: string;
     companyName?: string;
+    companyId?: string;
+    commercializeTxt?: string;
     taxNumber?: string;
     email?: string;
   };

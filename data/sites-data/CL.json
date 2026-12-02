@@ -9,12 +9,16 @@
     "lastName": "Katalon",
     "mobile": "958699987",
     "email": "wwautoguest@gmail.com",
+    "vatNumber": "38148121-2",
     "documentNumber": "38148121-2"
   },
   "shipping": {
     "address1": "1234",
     "address2": "1",
-    "district": "Metropolitana de Santiago"
+    "district": "Metropolitana de Santiago",
+    "companyId": "38148121-2",
+    "companyName": "Samsung Electronics",
+    "commercializeTxt": "Samsung Electronics"
   },
   "product": {
     "haSku": "RT22FARADS8/ZS",

@@ -882,6 +882,11 @@ export class CheckoutPage extends BasePage {
   /** The billing address must show the added address line 1: "Same as delivery address" off, then its saved address. Skipped on sites without billing on Checkout. */
   async verifyBillingAddressOnCheckout(address1: string): Promise<void> {
     // Some sites have no billing section on Checkout (JP, CN, IN, US)
+    const siteCode = currentSiteCode();
+    if (['JP', 'CN', 'IN', 'US'].includes(siteCode)) {
+      markStepSkipped(`[verifyBillingAddressOnCheckout] Billing Address verification skipped for ${siteCode}`);
+      return;
+    }
     if (!(await this.locator.billingAddressSection.isExisting().catch(() => false))) {
       markStepSkipped('[verifyBillingAddressOnCheckout] no billing section on Checkout');
       return;
