@@ -22,10 +22,11 @@ export { getResolvedSkuCache, getSkuWithService, writeResolvedSkuEntry };
 
 // === 1) Per-type config ===
 
-const CATEGORY_CODE_BY_TYPE: Record<ProductType, string> = {
-  IM: '01010000',
-  VD: '04010000',
-  HA: '08030000',
+/** HA: try in order — most sites use 08030000; HU needs 08030100 fallback. */
+const CATEGORY_CODES_BY_TYPE: Record<ProductType, string[]> = {
+  IM: ['01010000'],
+  VD: ['04010000'],
+  HA: ['08030000', '08030100'],
 };
 
 const STOCK_THRESHOLD_BY_TYPE: Record<ProductType, number> = {
@@ -128,11 +129,23 @@ function shuffle<T>(items: T[]): T[] {
 async function searchProducts(site: LoadedSite, type: ProductType, num = 48): Promise<SearchProductItem[]> {
   const siteCode = site.siteCode.toLowerCase();
   const searchPath = site.searchApiPath ?? siteCode;
-  const url =
-    `${SEARCH_API_BASE}finder/${searchPath}?type=${CATEGORY_CODE_BY_TYPE[type]}&siteCode=${siteCode}` +
-    `&start=1&num=${num}&sort=recommended&onlyFilterInfoYN=N&keySummaryYN=Y`;
-  const data = await fetchJson<{ response?: { resultData?: { productList?: SearchProductItem[] } } }>(url);
-  return data.response?.resultData?.productList ?? [];
+  const codes = CATEGORY_CODES_BY_TYPE[type];
+
+  for (let i = 0; i < codes.length; i += 1) {
+    const categoryCode = codes[i];
+    const url =
+      `${SEARCH_API_BASE}finder/${searchPath}?type=${categoryCode}&siteCode=${siteCode}` +
+      `&start=1&num=${num}&sort=recommended&onlyFilterInfoYN=N&keySummaryYN=Y`;
+    const data = await fetchJson<{ response?: { resultData?: { productList?: SearchProductItem[] } } }>(url);
+    const productList = data.response?.resultData?.productList ?? [];
+    if (productList.length > 0) {
+      if (i > 0) {
+        console.log(`[searchProducts] ${site.siteCode}[${type}] fallback category=${categoryCode}`);
+      }
+      return productList;
+    }
+  }
+  return [];
 }
 
 /** US lists every carrier variant of a phone (Unlocked / AT&T / Verizon / T-Mobile); a carrier model opens the carrier's setup page at checkout. */
