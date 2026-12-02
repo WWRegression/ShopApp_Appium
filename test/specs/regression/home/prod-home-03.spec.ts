@@ -12,31 +12,36 @@ describe('PROD_HOME_03', () => {
       // Home
       await homePage.selectBnbMenu('home');
       await homePage.verifyPageByTitleAndBnb('home');
-      await homePage.openAndVerifyHeaderChat();
+      await homePage.clickChat();
+      await homePage.verifyChatOpened();
       await searchPage.openAndVerifyHeaderSearch();
 
       // Shop
       await homePage.selectBnbMenu('shop');
       await homePage.verifyPageByTitleAndBnb('shop');
-      await homePage.openAndVerifyHeaderChat();
+      await homePage.clickChat();
+      await homePage.verifyChatOpened();
       await searchPage.openAndVerifyHeaderSearch();
 
       // Offers
       await homePage.selectBnbMenu('offers');
       await homePage.verifyPageByTitleAndBnb('offers');
-      await homePage.openAndVerifyHeaderChat();
+      await homePage.clickChat();
+      await homePage.verifyChatOpened();
       await searchPage.openAndVerifyHeaderSearch();
 
       // Cart
       await homePage.selectBnbMenu('cart');
       await homePage.verifyPageByTitleAndBnb('cart');
-      await homePage.openAndVerifyHeaderChat();
+      await homePage.clickChat();
+      await homePage.verifyChatOpened();
       await searchPage.openAndVerifyHeaderSearch();
 
       // Account
       await homePage.selectBnbMenu('mypage');
       await homePage.verifyPageByTitleAndBnb('mypage');
-      await homePage.openAndVerifyHeaderChat();
+      await homePage.clickChat();
+      await homePage.verifyChatOpened();
       await searchPage.openAndVerifyHeaderSearch();
     });
   });

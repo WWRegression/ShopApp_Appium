@@ -2,7 +2,8 @@ import { PopupLocator } from '../locators/popup.locator';
 import { HeaderLocator, type HeaderIcon } from '../locators/header.locator';
 import { BnbLocator, BNB_MENUS, type BnbMenu } from '../locators/bnb.locator';
 import { LoginLocator } from '../locators/login.locator';
-import { switchToNative, getCurrentContext } from '../helpers/context.helper';
+import { HomeLocator } from '../locators/home.locator';
+import { switchToNative, getCurrentContext, getDetailedWebViewWindows } from '../helpers/context.helper';
 import { getRunConfig } from '../../config/run.config';
 import { scrollUp } from '../helpers/gesture.helper';
 import { markFailed, markFailedAndStop, markStepSkipped } from '../helpers/report.helper';
@@ -30,6 +31,7 @@ export class BasePage {
   protected readonly headerLocator = new HeaderLocator();
   protected readonly bnbLocator = new BnbLocator();
   protected readonly popupLocator = new PopupLocator();
+  private readonly homeLocator = new HomeLocator();
   /** App entry screens (guest splash, profile select) — used to tell when the app is up without a permission popup */
   private readonly appEntryLocator = new LoginLocator();
 
@@ -385,18 +387,44 @@ export class BasePage {
     await clickElement(this.headerLocator.icon(icon));
   }
 
-  /** Taps header Chat, then checks the chat page opened (title Chat). UK has no header chat icon. */
-  async openAndVerifyHeaderChat(): Promise<void> {
-    if (getRunConfig().siteCode === 'UK') {
-      console.log('[openAndVerifyHeaderChat] UK — skipped');
+  /** Opens chat: the floating chat button when shown (UK has no header chat icon), else the header chat icon. */
+  async clickChat(): Promise<void> {
+    await switchToNative();
+    if (await clickIfDisplayed(this.homeLocator.chatFabButton, 2000)) {
       return;
     }
     await this.selectHeaderIcon('chat');
-    const pass = await driver
-      .waitUntil(() => this.matchesHeaderTitle('CHAT'), { timeout: 5000, interval: 500 })
+  }
+
+  /** Chat must open: header title Chat, or "Samsung" over a chat window (JP); UK opens a cookie notice with no header instead. */
+  async verifyChatOpened(): Promise<void> {
+    let actual = 'not opened';
+    const opened = await driver
+      .waitUntil(
+        async () => {
+          if (await this.matchesHeaderTitle('CHAT')) {
+            actual = 'chat page';
+            return true;
+          }
+          // JP titles the chat page "Samsung", so the chat window URL tells it apart
+          if ((await this.getHeaderTitle()).trim() === 'Samsung') {
+            const chatUrl = (await getDetailedWebViewWindows()).find((page) => page.url.toLowerCase().includes('chat'))?.url;
+            if (chatUrl) {
+              actual = `chat url ${chatUrl.split('?')[0]}`;
+              return true;
+            }
+          }
+          if (getRunConfig().siteCode === 'UK' && !(await isDisplayedOrFalse(this.headerLocator.headerTitle))) {
+            actual = 'screen with no header (UK cookie notice)';
+            return true;
+          }
+          return false;
+        },
+        { timeout: 8000, interval: 500 }
+      )
       .then(() => true, () => false);
-    console.log(`[openAndVerifyHeaderChat] header title Chat=${pass ? 'PASS' : 'FAIL'}`);
-    markFailedAndStop([{ label: 'Header Chat did not open chat page', pass }], 'openAndVerifyHeaderChat');
+    console.log(`[verifyChatOpened] expected=chat opened actual=${actual} result=${opened ? 'PASS' : 'FAIL'}`);
+    markFailedAndStop([{ label: 'Failed to navigate Chat page', pass: opened, detail: actual }], 'verifyChatOpened');
   }
 
   /** A tapped link/KV must open another page — one with a Back button in the header (BNB pages have none). */

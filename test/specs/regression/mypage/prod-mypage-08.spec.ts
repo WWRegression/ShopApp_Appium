@@ -12,7 +12,8 @@ describe('PROD_MYPAGE_08', () => {
       await mypagePage.prepareMypage();
       await mypagePage.verifyPageByTitleAndBnb('mypage');
       await searchPage.openAndVerifyHeaderSearch();
-      await mypagePage.openAndVerifyHeaderChat();
+      await mypagePage.clickChat();
+      await mypagePage.verifyChatOpened();
     });
   });
 });
